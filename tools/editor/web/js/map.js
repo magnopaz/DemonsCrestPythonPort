@@ -488,6 +488,34 @@ export class MapEditor {
           h("div", { class: "field" }, h("span", { text: "Gate entry" }), this.gateEntry),
         ),
       ),
+      h("details", { class: "section-inner" },
+        h("summary", { class: "small dim", text: "Spawners (authored)" }),
+        (this.spawnerList = h("div", { style: { display: "flex",
+          flexDirection: "column", gap: "6px", marginTop: "6px" } })),
+        h("button", {
+          text: "+ Add spawner",
+          title: "Authored spawn: count objects of a species, first at " +
+                 "room entry, the rest every cadence frames.  NOT " +
+                 "ROM-derived -- the extractor never writes spawners.",
+          onclick: () => {
+            if (!this.room) return;
+            if (!Array.isArray(this.room.spawners)) this.room.spawners = [];
+            const pick = this.selection && this.selection.kind === "object"
+              ? { x: this.selection.obj.x, y: this.selection.obj.y }
+              : { x: this.room.spawn?.x || 128, y: this.room.spawn?.y || 128 };
+            this.room.spawners.push({
+              species: 0x67, x: Math.round(pick.x), y: Math.round(pick.y),
+              count: 1, cadence: 90, flags: 0,
+            });
+            this.markDirty(); this.renderSpawnerList(); this.invalidate();
+          },
+        }),
+        h("div", { class: "field-note",
+          text: "Authored behaviour, not ROM-derived: the first object " +
+                "lands at room entry, the rest every cadence frames " +
+                "through the enemy path (HP/AI/damage from the enemy " +
+                "definition).  Purple diamonds on the map." }),
+      ),
     );
 
     /* World & bounds ------------------------------------------------- */
@@ -909,6 +937,7 @@ export class MapEditor {
     this.compareToOriginal = false;
     if (this.compareCheck) this.compareCheck.checked = false;
     if (this.trace) this.buildTraceLegend();
+    this.renderSpawnerList();
     this.fillRoomSelect();
     this.roomSelect.value = String(area);
     history.replaceState(null, "", `#map/${area}`);
@@ -1450,6 +1479,8 @@ export class MapEditor {
     if (this.compareToOriginal) this.drawCollisionDiff(ctx);
     if (this.show.objects) this.drawObjects(ctx);
     if (this.trace) this.drawTrace(ctx);
+    if (this.room && Array.isArray(this.room.spawners)
+        && this.room.spawners.length) this.drawSpawners(ctx);
     if (this.show.transitions) this.drawTransitions(ctx);
     if (this.show.bounds) this.drawBounds(ctx);
     this.drawSpawns(ctx);
@@ -1822,6 +1853,68 @@ export class MapEditor {
           ctx.fillStyle = this.traceColor(id);
           ctx.fillRect(first.x - 2, first.y - 2, 4, 4);
         }
+      }
+    }
+  }
+
+  /* Authored spawners --------------------------------------------------- */
+  renderSpawnerList() {
+    if (!this.spawnerList) return;
+    this.spawnerList.textContent = "";
+    if (!this.room) return;
+    const list = Array.isArray(this.room.spawners)
+      ? this.room.spawners : [];
+    list.forEach((sp, i) => {
+      const field = (label, value, min, max, onSet) => h("div",
+        { class: "field" }, h("span", { text: label }),
+        h("input", {
+          type: "number", value, min: String(min), max: String(max),
+          oninput: (e) => {
+            const v = Number(e.target.value);
+            if (!Number.isNaN(v)) onSet(Math.min(max, Math.max(min, v)));
+            this.markDirty(); this.invalidate();
+          },
+        }));
+      this.spawnerList.append(h("div", { class: "field-2" },
+        field("Species", sp.species ?? 0, 1, 65535,
+          (v) => { sp.species = v; }),
+        field("Flags", sp.flags ?? 0, 0, 255, (v) => { sp.flags = v; }),
+        field("X", Math.round(sp.x ?? 0), -4096, 65535,
+          (v) => { sp.x = v; }),
+        field("Y", Math.round(sp.y ?? 0), -4096, 65535,
+          (v) => { sp.y = v; }),
+        field("Count", sp.count ?? 1, 1, 64, (v) => { sp.count = v; }),
+        field("Cadence", sp.cadence ?? 90, 1, 3600, (v) => { sp.cadence = v; }),
+        h("button", {
+          text: "\u00d7", title: "Remove spawner",
+          onclick: () => {
+            this.room.spawners.splice(i, 1);
+            if (!this.room.spawners.length) delete this.room.spawners;
+            this.markDirty(); this.renderSpawnerList(); this.invalidate();
+          },
+        }),
+      ));
+    });
+  }
+
+  drawSpawners(ctx) {
+    const list = Array.isArray(this.room.spawners) ? this.room.spawners : [];
+    ctx.strokeStyle = "#b04ae0";
+    ctx.fillStyle = "rgba(176,74,224,.85)";
+    for (const sp of list) {
+      const p = this.worldToScreen(sp.x, sp.y);
+      const r = Math.max(4, this.view.zoom * 5);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y - r);
+      ctx.lineTo(p.x + r, p.y);
+      ctx.lineTo(p.x, p.y + r);
+      ctx.lineTo(p.x - r, p.y);
+      ctx.closePath();
+      ctx.stroke();
+      if (sp.count > 1 || this.view.zoom >= 1) {
+        ctx.font = "9px monospace";
+        ctx.fillText(`\u00d7${sp.count ?? 1} /${sp.cadence ?? 1}`,
+          p.x + r + 2, p.y + 3);
       }
     }
   }

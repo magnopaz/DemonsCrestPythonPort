@@ -136,6 +136,51 @@ class EditorDataTests(unittest.TestCase):
         self.assertFalse((self.authored / "species_anim.json").exists())
         self.assertFalse((self.authored / "enemies.json").exists())
 
+    def test_room_spawners_validate_and_coverage_flag(self):
+        room = json.loads(
+            (ROOT / "assets" / "generated" / "room_area48.json").read_text())
+        room["spawners"] = [
+            {"species": 0x67, "x": 120, "y": 180, "count": 3,
+             "cadence": 90, "flags": 0},
+        ]
+        report = self.ws.validate_room(room, 48)
+        bad_entries = [e for e in report["errors"]
+                       if "spawner" in str(e.get("code", ""))]
+        self.assertFalse(bad_entries, bad_entries)
+
+        # bad entries are rejected: species 0, count 0, cadence 0
+        room["spawners"] = [{"species": 0, "x": 1, "y": 1, "count": 1,
+                             "cadence": 1},
+                            {"species": 7, "x": 1, "y": 1, "count": 0,
+                             "cadence": 1},
+                            {"species": 7, "x": 1, "y": 1, "count": 1,
+                             "cadence": 0}]
+        report = self.ws.validate_room(room, 48)
+        codes = {str(e.get("code")) for e in report["errors"]}
+        self.assertIn("room.spawner.species", codes)
+        self.assertIn("room.spawner.count", codes)
+        self.assertIn("room.spawner.cadence", codes)
+
+        # the save round-trip keeps the key (room schema preserves it)
+        room["spawners"] = [{"species": 0x67, "x": 120, "y": 180,
+                             "count": 3, "cadence": 90, "flags": 0}]
+        result = self.ws.save_room(48, room, "authored")
+        self.assertTrue(result.get("ok"), result.get("validation"))
+        saved = json.loads(
+            (self.authored / "rooms" / "room_area48.json").read_text())
+        self.assertEqual(saved["spawners"][0]["count"], 3)
+        self.assertTrue(self.ws.revert_room(48)["ok"])
+
+        # the census flags rooms in the coverage payload (feature 6);
+        # this temp tree only has room 48, so seed it for that room
+        (self.authored / "script_spawned.json").write_text(json.dumps(
+            {"rooms": {"48": ["0x66"]}}))
+        cov = self.ws.coverage(refresh=True)
+        flagged = {r["area"]: r["script_spawned"] for r in cov["rooms"]
+                   if r.get("script_spawned")}
+        self.assertEqual(flagged.get(48), ["0x66"])
+        (self.authored / "script_spawned.json").unlink()
+
     def test_trace_parse_and_summary(self):
         # a synthetic blob: species 0x63 hops 87 -> 52 -> 87 in area 12,
         # state $05 walks 2 -> 4 -> 6 -> 4; species 0x66 sits still in

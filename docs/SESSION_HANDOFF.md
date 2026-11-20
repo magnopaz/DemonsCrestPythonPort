@@ -1031,3 +1031,23 @@ JS `node --check` limpo. Faltam #5 (spawners autorais) e #6 (flag no
 Coverage). Browser self-test CORRIDO nesta máquina (google-chrome headless,
 --virtual-time-budget): 31/31 verde com o importador; o artefacto
 captures/editor_selftest.json é gitignored.
+
+
+## Editor: features #5 e #6 — plano completo (2026-11-19)
+
+`docs/EDITOR_NEXT_FEATURES.md`: TODAS as seis features estão feitas.
+**#5 spawners autorais**: chave `spawners` no JSON de sala
+(`LevelSpawner` em `dcpy/level.py`, cap 64), drip em
+`objects_init` (primeiro drop à entrada) + `objects_update`
+(resto por cadência) via `_spawn_enemy` (HP/AI/dano vêm da definição
+autoral); painel "Spawners (authored)" no Map Builder com diamantes
+roxos ×count/cadência; validação em `validate_room`;
+`tools/check_spawners.py` (drip frame-exacto, posição no init antes
+da AI andar com o inimigo, sala sem chave intacta) na regressão.
+Rotulado autoral, nunca ROM-derivado. **#6 censo**:
+`assets/authored/script_spawned.json` (rooms 82/83=$66, área
+0=$35-38 do intro do Somulo, mantido à mão) → badge "script N" na
+tab Rooms do Coverage. test_editor 33/33; node --check limpo;
+regressão verde excepto áudio. Lições: o editor chama-se
+`revert_room` (não delete_room) e os issues de validação usam a
+chave `code`.

@@ -1,0 +1,8 @@
+{
+  "_comment": "Census of rooms whose ORACLE pools held species with NO JSON record -- script-spawned, measured but not yet ported. Maintained by hand from take analyses (docs/FIREBALL.md has the method). Display-only bookkeeping for the Coverage view; the runtime does not consume this file. Add or correct entries as new takes prove more rooms.",
+  "rooms": {
+    "82": ["0x66"],
+    "83": ["0x66"],
+    "0": ["0x35", "0x36", "0x37", "0x38"]
+  }
+}

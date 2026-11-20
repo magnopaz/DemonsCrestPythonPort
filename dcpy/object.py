@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import math
 import re
+from types import SimpleNamespace
 
 from . import enemy_defs
 from .bosses import boss_damage, boss_hp
+
 from .consts import (
     CREST_TIME, CREST_ULTIMATE, LEVEL_OBJECT_BOSS,
     LEVEL_OBJECT_ENEMY, LEVEL_OBJECT_NPC, LEVEL_OBJECT_PICKUP_CREST,
@@ -95,6 +97,9 @@ class Object:
 class ObjectPool:
     def __init__(self):
         self.slots = [Object() for _ in range(OBJECT_POOL_SIZE)]
+        # Authored spawners (docs/EDITOR_NEXT_FEATURES.md #5): entries
+        # waiting for their cadence frame.  (species, x, y, flags, wait)
+        self.spawner_queue: list = []
         self.events = 0  # one-frame sound/effect flags
         self.boss_alive = False
         self.boss_defeated = False
@@ -605,6 +610,18 @@ def objects_init(pool: ObjectPool, level) -> None:
     pool.belth_spawned = False
     pool.belth_rng = 1
     pool.belth_piece_cd = BELTH_PIECE_SPAWN_CD
+    # Authored spawners: the first drop lands at room entry, the rest
+    # wait their cadence frames.  The extractor never writes a
+    # "spawners" key, so anything here is authored intent -- the ROM's
+    # own dynamic spawns (the gallery screens' pools) are NOT this.
+    pool.spawner_queue = []
+    for sp in getattr(level, "spawners", None) or []:
+        _spawn_enemy(pool, SimpleNamespace(species=sp.species,
+                                           flags=sp.flags,
+                                           x=sp.x, y=sp.y))
+        for i in range(1, sp.count):
+            pool.spawner_queue.append((sp.species, sp.x, sp.y, sp.flags,
+                                       i * max(1, sp.cadence)))
     # Explicit test hooks (DC_BOSS_*) mean the fight is being forced: skip
     # the measured room-entry delay so short runs can exercise it.
     pool.belth_wait = 0 if (env("DC_BOSS_X") or env("DC_BOSS_Y")
@@ -2415,6 +2432,20 @@ def _ogre_update(pool: ObjectPool, o: Object, level, player) -> None:
 
 def objects_update(pool: ObjectPool, level, player) -> None:
     pool.boss_alive = False
+    # authored spawner drip: one frame off every waiting entry, then
+    # the due ones spawn through the same enemy path as room records
+    if pool.spawner_queue:
+        due = []
+        rest = []
+        for species, x, y, flags, wait in pool.spawner_queue:
+            if wait <= 1:
+                due.append((species, x, y, flags))
+            else:
+                rest.append((species, x, y, flags, wait - 1))
+        for species, x, y, flags in due:
+            _spawn_enemy(pool, SimpleNamespace(species=species,
+                                               flags=flags, x=x, y=y))
+        pool.spawner_queue = rest
     if not pool.belth_spawned:
         if pool.belth_wait > 0:
             pool.belth_wait -= 1

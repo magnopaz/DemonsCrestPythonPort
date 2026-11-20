@@ -272,7 +272,16 @@ export class CoverageView {
         onclick: () => this.app.navigate(`#map/${room.area}`),
       },
       h("td", { class: "mono" }, String(room.area)),
-      h("td", {}, h("div", { class: "cell-title", text: room.label }),
+      h("td", {}, h("div", { class: "cell-title" },
+        h("span", { text: room.label }),
+        (room.script_spawned && room.script_spawned.length)
+          ? h("span", {
+              class: "badge purple",
+              title: "Script-spawned species measured in takes but with " +
+                     "no room record (not ported): " +
+                     room.script_spawned.join(", "),
+              text: "script " + room.script_spawned.length,
+            }) : null),
         h("div", { class: "cell-sub", text: room.name })),
       h("td", { class: "num" }, String(room.objects)),
       h("td", { class: "num" }, flag),

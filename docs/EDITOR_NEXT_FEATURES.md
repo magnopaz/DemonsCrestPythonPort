@@ -84,12 +84,14 @@ quando houver sala autoral nova a precisar delas.
 
 ## Estado (2026-11-19)
 
-**Feitas**: #2 (matriz `forms_damage`), #3 (bloco `documented`), #4
-(banda do fireball) e **#1+#7** (importador de trajectórias:
-`POST /api/trace` faz o parse+resumo do blob CSV — `parse_blob_csv`/
-`trace_summary` em `editor_data.py`, teste próprio no test_editor; o
-Map Builder desenha os trajectos por espécie sobre a sala com legenda
-toggle; o tab Animation mostra os estados `$05` medidos como referência
-read-only, sem auto-aplicar — a correspondência estado-AI↔estado-animação
-é julgamento do autor). Em falta: #5 (spawners autorais), #6 (flag no
-Coverage).
+**Feitas: todas as seis.** #1+#7 (importador de trajectórias:
+`POST /api/trace`, `parse_blob_csv`/`trace_summary`; Map Builder desenha
+os trajectos com legenda; Animation mostra os estados `$05` medidos,
+read-only); #2 (matriz `forms_damage`, ramos enemy E boss, checker na
+regressão); #3 (bloco `documented` + aviso); #4 (banda do fireball);
+#5 (spawners autorais: chave `spawners` no JSON de sala, drip por
+cadência em `objects_init`/`objects_update`, painel no Room com
+diamantes roxos, `check_spawners.py` na regressão — rotulado autoral,
+nunca ROM-derivado); #6 (censo `assets/authored/script_spawned.json`
+semeado com a descoberta medida das salas 82/83, badge "script N" na
+tab Rooms do Coverage).

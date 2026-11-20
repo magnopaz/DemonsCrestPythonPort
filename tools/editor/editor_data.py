@@ -863,6 +863,23 @@ class Workspace:
                     and self._coverage_cache[0] == signature):
                 return self._coverage_cache[1]
 
+        # hand-maintained census of script-spawned (not-yet-ported)
+        # species per room, measured from takes; display-only
+        script_spawned: dict[str, list] = {}
+        try:
+            with open(os.path.join(str(self.authored),
+                                   "script_spawned.json"),
+                      "r", encoding="utf-8") as fh:
+                census = json.load(fh)
+            rooms_map = census.get("rooms")
+            if isinstance(rooms_map, dict):
+                for key, species in rooms_map.items():
+                    if isinstance(species, list):
+                        script_spawned[str(key)] = [
+                            str(s) for s in species]
+        except (OSError, ValueError):
+            pass
+
         species_entries = self._species_entries()
         definitions = self.enemy_definitions()
         by_species: dict[int, dict] = {}
@@ -932,6 +949,7 @@ class Workspace:
                 "valid": bool(report.get("ok")),
                 "errors": len(errors),
                 "warnings": len(warnings),
+                "script_spawned": script_spawned.get(str(area), []),
             })
             totals["rooms"] += 1
             totals["objects"] += len(objects)
@@ -1999,6 +2017,40 @@ class Workspace:
                     "warnings": []}
         area = clamp_int(area if area is not None else room.get("area_id"), 0,
                          0, 4095)
+        spawners = room.get("spawners")
+        if spawners is not None:
+            if not isinstance(spawners, list):
+                errors.append(issue("error", "room.spawners.type",
+                                    "spawners must be a list"))
+            else:
+                if len(spawners) > 64:
+                    errors.append(issue("error", "room.spawners.cap",
+                                        "At most 64 spawners"))
+                for i, sp in enumerate(spawners):
+                    if not isinstance(sp, dict):
+                        errors.append(issue("error", "room.spawner.type",
+                                            f"Spawner {i} is not an object"))
+                        continue
+                    species = sp.get("species")
+                    if not isinstance(species, int) or not (0 < species <= 65535):
+                        errors.append(issue(
+                            "error", "room.spawner.species",
+                            f"Spawner {i}: species must be 1..65535"))
+                    for axis in ("x", "y"):
+                        if not isinstance(sp.get(axis), (int, float)):
+                            errors.append(issue(
+                                "error", "room.spawner.coord",
+                                f"Spawner {i}: {axis} must be a number"))
+                    count = sp.get("count")
+                    if not isinstance(count, int) or not 1 <= count <= 64:
+                        errors.append(issue(
+                            "error", "room.spawner.count",
+                            f"Spawner {i}: count must be 1..64"))
+                    cadence = sp.get("cadence")
+                    if not isinstance(cadence, int) or not 1 <= cadence <= 3600:
+                        errors.append(issue(
+                            "error", "room.spawner.cadence",
+                            f"Spawner {i}: cadence must be 1..3600"))
         for key in REQUIRED_ROOM_KEYS:
             if not isinstance(room.get(key), (dict, list)):
                 errors.append(issue("error", f"room.missing.{key}",

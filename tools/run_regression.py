@@ -431,6 +431,14 @@ def main() -> int:
         check(forms_proc.returncode == 0,
               "forms_damage: check failed\n" + forms_proc.stdout[-800:])
 
+        # ---- Authored room spawners: the cadence drip ----
+        spawners_proc = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "check_spawners.py")],
+            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, timeout=180)
+        check(spawners_proc.returncode == 0,
+              "spawners: check failed\n" + spawners_proc.stdout[-800:])
+
         # ---- Species $67: the ROM ghoul state machine ----
         ghoul_proc = subprocess.run(
             [sys.executable, str(ROOT / "tools" / "check_ghoul.py"),

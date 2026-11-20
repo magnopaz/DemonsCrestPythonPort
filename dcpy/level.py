@@ -11,6 +11,7 @@ from .util import eprint, as_float, as_int, env_int, file_exists, read_json
 
 DC_MAX_LEVEL_OBJECTS = 64
 DC_MAX_LEVEL_SPAWNS = 8
+DC_MAX_LEVEL_SPAWNERS = 64
 DC_MAX_LEVEL_TRANSITIONS = 16
 
 
@@ -127,6 +128,26 @@ class Level:
         self.player_feet_y = 0.0
         self.sprites: list[StaticSprite] = []
         self.objects: list[LevelObject] = []
+        # Authored-only (docs/EDITOR_NEXT_FEATURES.md #5): the extractor
+        # never writes this key, so anything here is authored intent --
+        # the ROM's own dynamic spawns are NOT modelled by it.
+        self.spawners: list[LevelSpawner] = []
+
+
+class LevelSpawner:
+    """One authored spawn entry: `count` objects of `species`, the
+    first at room entry and the rest every `cadence` frames.  Authored
+    behaviour only -- never claimed ROM-derived."""
+
+    __slots__ = ("species", "x", "y", "flags", "count", "cadence")
+
+    def __init__(self) -> None:
+        self.species = 0
+        self.x = 0.0
+        self.y = 0.0
+        self.flags = 0
+        self.count = 1
+        self.cadence = 1
 
 
 def _read_bg_layer(layer: BgLayer, obj: dict) -> bool:
@@ -289,6 +310,20 @@ def _level_load_file(level: Level, assets, path: str) -> bool:
         dst.y = as_float(s.get("y"))
         level.sprites.append(dst)
 
+    for sp in (root.get("spawners") or [])[:DC_MAX_LEVEL_SPAWNERS]:
+        if not isinstance(sp, dict) or "x" not in sp or "y" not in sp:
+            continue
+        species = as_int(sp.get("species"), 0)
+        if species <= 0:
+            continue
+        dst = LevelSpawner()
+        dst.species = species
+        dst.x = as_float(sp.get("x"))
+        dst.y = as_float(sp.get("y"))
+        dst.flags = as_int(sp.get("flags"), 0)
+        dst.count = max(1, as_int(sp.get("count"), 1))
+        dst.cadence = max(1, as_int(sp.get("cadence"), 1))
+        level.spawners.append(dst)
     for o in (root.get("objects") or [])[:DC_MAX_LEVEL_OBJECTS]:
         if not isinstance(o, dict) or not isinstance(o.get("type"), str):
             continue

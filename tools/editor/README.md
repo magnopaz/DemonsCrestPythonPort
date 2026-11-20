@@ -150,6 +150,16 @@ off-screen at the room's real size and downloads `area<N>_full.png`. Opening a
 door's target (or the transition inspector's **Open target**) pushes the
 previous room onto the history; **← Back** returns to it.
 
+**Spawners (authored).** The Room panel's Spawners section edits the
+room's optional ``spawners`` key: each entry spawns ``count`` objects of
+a species — the first at room entry, the rest every ``cadence`` frames —
+through the same enemy path as room records, so HP/AI/damage come from
+the enemy definition. They draw as purple diamonds with a
+``×count /cadence`` label. **This is authored behaviour, not
+ROM-derived**: the extractor never writes a ``spawners`` key, and the
+ROM's own dynamic spawns (the gallery screens' pools) are not modelled
+by it — `tools/check_spawners.py` asserts the drip in the regression.
+
 **Bounds.** Yellow = play bounds, blue = camera limits, white = the initial
 camera viewport. Drag a corner/edge handle, or type exact values in the panel.
 
@@ -367,8 +377,11 @@ the art sheets and enemy definitions:
   sheet key and a `boss` badge. Clicking a row opens that sheet in the Enemy
   Editor; a species without a sheet opens its room list instead.
 - **Rooms tab** — every effective room with object/placeholder/doors counts,
-  size, track, generated/authored source and validation state. Clicking a row
-  opens the room in the Map Builder.
+  size, track, generated/authored source and validation state. A purple
+  `script N` badge marks rooms from the hand-maintained census
+  (`assets/authored/script_spawned.json`): species measured in takes whose
+  pools filled with no room record — script-spawned and not ported. Clicking a
+  row opens the room in the Map Builder.
 - **Gaps tab** — the two work lists that matter for the port: placeholder
   records by species, and records whose species has no art sheet.
 - **Copy report** — the same table as markdown, for a handoff or an issue.
