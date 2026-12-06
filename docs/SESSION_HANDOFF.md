@@ -1213,11 +1213,14 @@ forma do Firebrand** (arte capturada 27x43) e a máquina da ROM começa em
 
 Portado: o helper `_probe_player_box` ($809CA4 + os halfs do jogador),
 `_spawn_enemy` para os registos `unknown` do $61, `_mimic_update` (reveal,
-janela de ataque por variante e cooldown 0x3C) e `tools/check_mimic.py` na
-regressão (unit: flags 2/4/6 e cooldown; runtime: área 6 com o jogador no
-primeiro registo, state 2/4/6 e regresso a 0). **Pendente:** as sub-máquinas
-de ataque/animação; o port não dá dano durante o reveal (o bit `$20`/`$2C`
-do ROM não está modelado). O extractor ainda tipa `$61` `unknown`; o spawn
+janela de ataque por variante e cooldown 0x3C), o render do mímico com os
+**clips do player** (os ids de animação do ROM 6/8/2/0 são
+`ANIM_ATTACK/FLYING/JUMP/IDLE`; a arte s61 é a pose idle do Firebrand) e
+`tools/check_mimic.py` na regressão (unit: flags 2/4/6 e cooldown; runtime:
+área 6 com o jogador no primeiro registo, state 2/4/6 e regresso a 0). A
+screenshot `docs/mimic_area6.png` mostra os dois Firebrands, um deles o
+mímico em ataque. **Pendente:** o dano/flag `$20`/`$2C` do ataque e as
+sub-máquinas finas; o reveal ainda não fere o jogador. O extractor ainda tipa `$61` `unknown`; o spawn
 especial cobre a árvore actual e o `SPECIES_KIND_MAP` só muda quando a
 máquina completa entrar.
 

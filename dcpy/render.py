@@ -10,7 +10,8 @@ from .assets import (DC_BG_PALETTES, DC_SPECIES_STATES,
                      assets_area_bg, assets_area_bg2, assets_boss_sheet,
                      assets_has_area_bg2, assets_player_anim_for_form,
                      assets_species_sheet, species_part_index)
-from .consts import (ANIM_CLIP_COUNT, CREST_AIR, CREST_EARTH, CREST_TIME,
+from .consts import (ANIM_ATTACK, ANIM_CLIP_COUNT, ANIM_FLYING, ANIM_IDLE,
+                     ANIM_JUMP, CREST_AIR, CREST_BASE, CREST_EARTH, CREST_TIME,
                      CREST_ULTIMATE, CREST_WATER, LEVEL_OBJECT_DECOR,
                      LEVEL_OBJECT_INERT, LEVEL_OBJECT_UNKNOWN,
                      OBJECT_BOSS, OBJECT_CREST_ITEM,
@@ -214,6 +215,55 @@ def _draw_player(assets, level, camera, player) -> None:
     dst = rl.Rectangle(x, y, float(texture.width), float(texture.height))
     tint = _crest_tint(player.crest_form, player.invuln_timer)
     rl.DrawTexturePro(texture, src, dst, rl.Vector2(0, 0), 0.0, tint)
+
+
+# The $61 mimic uses the player's metasprite streams: its ROM animation ids
+# 6/8/2/0 are exactly ANIM_ATTACK/ANIM_FLYING/ANIM_JUMP/ANIM_IDLE in the
+# port's player sheets (docs/SPECIES_CENSUS.md).  The captured enemy_61 sheet
+# is the base player's idle pose; drawing the player's clips is what the
+# doppelganger really does.
+_MIMIC_CLIP = {0: ANIM_IDLE, 2: ANIM_ATTACK, 4: ANIM_JUMP, 6: ANIM_FLYING}
+
+
+def _draw_mimic(assets, o, x: float, y: float) -> bool:
+    anim = assets_player_anim_for_form(assets, CREST_BASE)
+    if not anim.ready:
+        return False
+    clip_index = _MIMIC_CLIP.get(o.state, ANIM_IDLE)
+    clip = anim.clips[clip_index]
+    if clip.step_count <= 0:
+        return False
+    durations = [anim.steps[clip.first_step + i].duration
+                 for i in range(clip.step_count)]
+    total = sum(durations) or 1
+    if o.state in (2, 4, 6):
+        # The attack clip starts on the reveal; o.anim_phase is the window
+        # length set by _mimic_update, o.phase the remaining frames.
+        elapsed = max(0, o.anim_phase - o.phase)
+        t = elapsed % total if clip.loop else min(elapsed, total - 1)
+    else:
+        t = o.timer % total if clip.loop else min(o.timer, total - 1)
+    index = clip.step_count - 1
+    for i, duration in enumerate(durations):
+        if t < duration:
+            index = i
+            break
+        t -= duration
+    step = anim.steps[clip.first_step + index]
+    left = o.facing < 0
+    texture = step.flipped if left and rl.IsTextureValid(step.flipped) \
+        else step.texture
+    if not rl.IsTextureValid(texture):
+        return False
+    anchor_x = float(step.anchor_x)
+    if left and texture.width > 0:
+        anchor_x = float(texture.width) - anchor_x
+    src = rl.Rectangle(0, 0, float(texture.width), float(texture.height))
+    dst = rl.Rectangle(x - anchor_x, y - float(step.anchor_y),
+                       float(texture.width), float(texture.height))
+    rl.DrawTexturePro(texture, src, dst, rl.Vector2(0, 0), 0.0,
+                      _species_tint(o))
+    return True
 
 
 def _draw_projectiles(assets, camera, projectiles) -> None:
@@ -464,6 +514,9 @@ def _draw_objects(assets, camera, objects) -> None:
                 eprint(f"obj type={o.type} species={o.species:02X} "
                       f"screen=({x:.0f},{y:.0f}) state={o.state}", flush=True)
                 printed[0] += 1
+            if o.type == OBJECT_ENEMY and o.species == 0x61 and \
+                    _draw_mimic(assets, o, x, y):
+                continue
             sheet = assets_boss_sheet(assets, o.species, o.flags) \
                 if o.type == OBJECT_BOSS else None
             if sheet is None:

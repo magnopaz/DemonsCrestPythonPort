@@ -2491,6 +2491,8 @@ def _mimic_update(pool: ObjectPool, o: Object, level, player) -> None:
             variant = o.flags & 0x0F
             o.state = variant if variant in MIMIC_ATTACK_BY_STATE else 2
             o.phase = MIMIC_ATTACK_BY_STATE[o.state]
+            o.anim_phase = o.phase
+            o.facing = 1 if player.x >= fx_to_float(o.x_fx) else -1
             o.damage = 1
         return
     # 2/4/6: the variant's attack window; then idle with the $38 cooldown.
