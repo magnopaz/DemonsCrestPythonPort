@@ -1162,3 +1162,37 @@ a assimetria é real nesta montagem, não vem de o `settled_y` mudar, e o
 tools/run_regression.py` → **verde excepto o áudio conhecido**; o checker
 afirma `$10`=4 HP e `$67`=2 no spawn, e a row/HP nativos não alteraram os
 demos de forma.
+
+
+## Áudio: 9 faixas de nível a partir das takes (2026-12-06)
+
+O `tools/audio/save_from_take.py` replaya uma take boot-start até um frame e
+grava um snapshot de slot (`savestate <slot>`) — **não** usar o `save_state`
+do harness L3: esse formato não é consumido pelo `--resume-state`, e a
+primeira tentativa resume no boot (área 0). O ficheiro fica em
+`build-trace/saves/save3.sav` e é copiado para o destino.
+
+Faixas novas (capturadas e cortadas com `make_music_asset.py --use-capture`):
+
+| faixa | origem |
+|---|---|
+| `music_murkland` | `build/saves/save0.sav` (raw 4) |
+| `music_ruined_city` | stage II take g4200 (raw 8) |
+| `music_town` | stage II take g4800 (biblioteca, raw 92) |
+| `music_dark_forest` | stage III take g5000 (raw 20) |
+| `music_towers_of_doom` | stage IV take g4000 (raw 36) |
+| `music_poseidonia` | `rec_level_v` take g5000 (raw 48) |
+| `music_boss_common` | bad-ending take g4000 (raw 84) |
+| `music_overworld` | `build/saves/world_map.sav` (raw 188) |
+
+Com `music_boss` são **9 faixas**; o `music_tracks.json` aponta
+`music_murkland`/`music_overworld` para os saves disponíveis e as notas levam a
+proveniência das takes. O check de áudio já valida as 9 (durações 14–60 s,
+seams 0.07–1.56x) e continua a falhar só nas faixas em falta: cave da floresta
+(raw 22/26/30), poseidonia depths (50/52), mountains/valley (58–68), phalanx
+(74–82/86), demon hideout (88/90) e ending. São precisas takes/saves nessas
+salas; a captura local não as inventa.
+
+**Verificação:** `check_audio_assets.py` lista as 9 e falha só os mappings em
+falta; `music_manifest.json` tem as 9 entradas. Assets/capturas continuam
+git-ignored.

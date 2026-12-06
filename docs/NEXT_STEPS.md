@@ -279,17 +279,20 @@ estados, constantes, ciclo medido, o que ficou por fazer).
 
 ### Passo 6 — Áudio
 
-- 1 faixa (`music_boss.wav`). A rota "correr o driver SPC700 in-process" está
-  **fechada por medição** (`docs/AUDIO_PLAN.md`): sem um 65C816 em lockstep, o
-  handshake IPL não se reproduz. Não repetir a experiência.
-- **Estado (2026-11-18): é a única falha da regressão.** Faltam as faixas
-  por nível — `tools/audio/make_music_asset.py`, manifest em
-  `assets/generated/audio/music_manifest.json`: `music_murkland`,
+- A rota "correr o driver SPC700 in-process" está **fechada por medição**
+  (`docs/AUDIO_PLAN.md`): sem um 65C816 em lockstep, o handshake IPL não se
+  reproduz. Não repetir a experiência.
+- **Estado (2026-12-06): 9 faixas** — `music_boss`, `music_murkland`,
   `music_ruined_city`, `music_dark_forest`, `music_towers_of_doom`,
-  `music_poseidonia`, `music_mountains`, `music_phalanx`,
-  `music_demon_hideout`, `music_town`, `music_overworld` (pedidas pelas áreas
-  88–96 e pelos fallbacks 0–VIII). Exige corridas do oracle com saves por
-  nível; nada disto se cozinha localmente sem captura.
+  `music_poseidonia`, `music_town`, `music_boss_common`, `music_overworld`.
+  As novas vêm de saves existentes (`save0`, `world_map`) e de savestates
+  derivados das takes com `tools/audio/save_from_take.py`
+  (`savestate <slot>`; o formato `save_state` do harness L3 **não** resume por
+  `--resume-state`). Ver `docs/AUDIO_PLAN.md` §2026-12-06.
+  **Faltam**: `music_dark_forest_cave`, `music_poseidonia_depths`,
+  `music_mountains`/`_valley`, `music_phalanx`, `music_demon_hideout` e
+  `music_ending` — precisam de take/save nas salas raw 22/26/30, 50/52,
+  58-68, 74-82/86, 88/90. É a única falha da regressão.
 - Caminho realista: (a) extrair BRR/SFX individualmente e tocar samples, ou
   (b) banda sonora de substituição, uma faixa por área/boss/menu.
 - **Aceitação**: todas as salas com música, sem cortes no loop, volume

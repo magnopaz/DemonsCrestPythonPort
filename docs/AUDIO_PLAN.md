@@ -650,3 +650,37 @@ boss fights for 10 s produced no commands at all, so hurt is not reachable by
 standing still; the next step is to walk into a known enemy and correlate the
 command with the player's HP byte in WRAM, which is the same trick the room
 survey used for music.
+
+## Session 2026-12-06 — nine tracks from the takes and the available saves
+
+The audio map now has **9 ROM tracks** (was 1):
+
+| track | source |
+|---|---|
+| `music_boss` | existing colosseum capture |
+| `music_murkland` | `build/saves/save0.sav` (area 2, raw `$008D=4`) |
+| `music_ruined_city` | stage II take, gframe 4200 (raw 8) |
+| `music_dark_forest` | stage III take, gframe 5000 (raw 20) |
+| `music_towers_of_doom` | stage IV take, gframe 4000 (raw 36) |
+| `music_poseidonia` | `rec_level_v` take, gframe 5000 (raw 48) |
+| `music_town` | stage II take, gframe 4800 (library, raw 92) |
+| `music_boss_common` | bad-ending take, gframe 4000 (raw 84) |
+| `music_overworld` | `build/saves/world_map.sav` (raw 188) |
+
+The take-derived saves come from `tools/audio/save_from_take.py`: it replays
+the input-only take to the requested guest frame and writes a frontend slot
+snapshot (`savestate <slot>`), the format `--resume-state` and
+`capture_music.py` consume. The L3 harness `save_state` format is **not**
+resumable by `--resume-state`; the tool deliberately uses the slot command
+and copies the newest `build-trace/saves/save*.sav`.
+
+`music_tracks.json` now points `music_murkland`/`music_overworld` at the
+available saves and records the take provenance in the notes. Captures live
+in `captures/audio/` (git-ignored) and are cut with
+`make_music_asset.py --use-capture`.
+
+**Still missing** (need a save/take in those rooms): `music_dark_forest_cave`
+(raw 22/26/30), `music_poseidonia_depths` (raw 50/52), `music_mountains` and
+`music_mountains_valley` (raw 58-68), `music_phalanx` (raw 74-82/86),
+`music_demon_hideout` (raw 88/90), and `music_ending`. The audio check still
+reports those mappings, so it remains the known red of the full regression.

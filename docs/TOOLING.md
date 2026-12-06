@@ -393,3 +393,21 @@ relative to the player, and `--watch-offsets` (default slot 0's
 how the ogre's damage row (`$81:DC08`) and HP (2) were measured without a
 take; see `COMBAT_HIT.md` §3 for the one-byte pointer anomaly that keeps the
 port on its 12x12 fallback for that species.
+
+## Music captures from saves and takes
+
+`tools/audio/capture_music.py --save <sav> --out captures/audio/<name>
+--seconds N` records the oracle's DSP output; `--settle-frames` skips the room
+load and the tool neutralises the object slots so enemy SFX do not leak into
+the loop. `tools/audio/make_music_asset.py --use-capture --track <name>` cuts
+the loop with `build/wav_loop` and merges the manifest.
+
+When no save exists, `tools/audio/save_from_take.py --take <take dir>
+--frame <guest frame> --out <sav>` replays an input-only boot-start take and
+writes a frontend slot snapshot with `savestate <slot>`. This matters: the L3
+harness `save_state` command writes a different (minimal) format that
+`--resume-state` does not load; the slot file under
+`build-trace/saves/save<slot>.sav` is the one capture_music consumes. The tool
+prints the area and player at the stop frame, so a take can be mapped by trying
+a few frames. See `docs/AUDIO_PLAN.md` for the nine tracks captured this way
+and the rooms that still need a take.

@@ -29,13 +29,13 @@
   {
    "name": "music_murkland",
    "area": 2,
-   "note": "stage I, Murkland (cemetery / abyss / slope)",
-   "save": "build-trace/saves/lvl_I_murkland-cemetery.sav",
+   "note": "stage I, Murkland (cemetery / abyss / slope); the available save is the area-2 slope, same stage track",
+   "save": "build/saves/save0.sav",
    "capture_seconds": 180,
    "settle_frames": 120,
    "neutralise_objects": true,
    "loop": [
-    6,
+    12,
     80
    ],
    "loop_start": 60,
@@ -44,7 +44,7 @@
   {
    "name": "music_ruined_city",
    "area": 8,
-   "note": "stage II, the ruined city (boneyard / dark avenue)",
+   "note": "stage II, the ruined city (boneyard / dark avenue) (save derived from the take at gframe 4200)",
    "save": "build-trace/saves/lvl_II_ruined-city-dark-avenue.sav",
    "capture_seconds": 180,
    "settle_frames": 120,
@@ -54,12 +54,14 @@
     80
    ],
    "loop_start": 60,
-   "snap": 1.0
+   "snap": 1.0,
+   "take": "rec_stage2_trace/stage_II_ruined-city-dark-avenue",
+   "frame": 4200
   },
   {
    "name": "music_dark_forest",
    "area": 20,
-   "note": "stage III, Dark Forest (thorn grove / riverbank)",
+   "note": "stage III, Dark Forest (thorn grove / riverbank) (save derived from the take at gframe 5000)",
    "save": "build-trace/saves/lvl_III_dark-forest-thorn-grove.sav",
    "capture_seconds": 180,
    "settle_frames": 120,
@@ -69,7 +71,9 @@
     80
    ],
    "loop_start": 60,
-   "snap": 1.0
+   "snap": 1.0,
+   "take": "rec_stage3_trace/rec_20261107_045055",
+   "frame": 5000
   },
   {
    "name": "music_dark_forest_cave",
@@ -89,7 +93,7 @@
   {
    "name": "music_towers_of_doom",
    "area": 38,
-   "note": "stage IV, Towers of Doom (misty skies / gryphon spire)",
+   "note": "stage IV, Towers of Doom (misty skies / gryphon spire) (save derived from the take at gframe 4000)",
    "save": "build-trace/saves/lvl_IV_towers-of-doom-misty-skies.sav",
    "capture_seconds": 180,
    "settle_frames": 120,
@@ -99,12 +103,14 @@
     80
    ],
    "loop_start": 60,
-   "snap": 1.0
+   "snap": 1.0,
+   "take": "rec_stage4_trace/rec_20261107_050932",
+   "frame": 4000
   },
   {
    "name": "music_poseidonia",
    "area": 48,
-   "note": "stage V, Poseidonia (aquatica / temple)",
+   "note": "stage V, Poseidonia (aquatica / temple) (save derived from the take at gframe 5000)",
    "save": "build-trace/saves/lvl_V_poseidonia-aquatica.sav",
    "capture_seconds": 180,
    "settle_frames": 120,
@@ -114,7 +120,9 @@
     80
    ],
    "loop_start": 60,
-   "snap": 1.0
+   "snap": 1.0,
+   "take": "rec_level_v/rec_20261118_200821",
+   "frame": 5000
   },
   {
    "name": "music_poseidonia_depths",
@@ -194,7 +202,7 @@
   {
    "name": "music_town",
    "area": 92,
-   "note": "the town rooms (library / black lotus / wise man)",
+   "note": "the town rooms (library / black lotus / wise man) (save derived from the take at gframe 4800)",
    "save": "build-trace/saves/lvl_II_library.sav",
    "capture_seconds": 180,
    "settle_frames": 120,
@@ -204,7 +212,9 @@
     80
    ],
    "loop_start": 60,
-   "snap": 1.0
+   "snap": 1.0,
+   "take": "rec_stage2_trace/stage_II_ruined-city-dark-avenue",
+   "frame": 4800
   },
   {
    "name": "music_boss",
@@ -224,7 +234,7 @@
   {
    "name": "music_boss_common",
    "area": 74,
-   "note": "the recurring boss battle theme (Phalanx's fortress front hall)",
+   "note": "the recurring boss battle theme (Phalanx's fortress front hall) (save derived from the take at gframe 4000)",
    "save": "build-trace/saves/lvl_VII_phalanxs-fortress-front-hall_boss.sav",
    "capture_seconds": 180,
    "settle_frames": 120,
@@ -234,13 +244,15 @@
     80
    ],
    "loop_start": 60,
-   "snap": 1.0
+   "snap": 1.0,
+   "take": "rec_bad_ending/rec_20261110_080831",
+   "frame": 4000
   },
   {
    "name": "music_overworld",
    "area": 94,
-   "note": "the Mode 7 world map",
-   "save": "build-trace/saves/map_new_stages.sav",
+   "note": "the Mode 7 world map; the available world_map.sav is the area-94 save",
+   "save": "build/saves/world_map.sav",
    "capture_seconds": 180,
    "settle_frames": 120,
    "neutralise_objects": true,
