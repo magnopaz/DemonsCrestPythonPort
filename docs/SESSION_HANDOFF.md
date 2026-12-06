@@ -1196,3 +1196,33 @@ salas; a captura local não as inventa.
 **Verificação:** `check_audio_assets.py` lista as 9 e falha só os mappings em
 falta; `music_manifest.json` tem as 9 entradas. Assets/capturas continuam
 git-ignored.
+
+
+## Espécies: $61 mímico, primeiro slice (2026-12-06)
+
+O primeiro passo do Passo 2 depois dos helpers: o `$61` é um **mímico com a
+forma do Firebrand** (arte capturada 27x43) e a máquina da ROM começa em
+`$83:9BFF`:
+
+- estado 0: `+$28 = $DB62`, conta `$38`, e faz o probe `$809CA4` com o
+  record `$81:DB5E` = **64x64**; se o jogador está dentro, `$05 = $03` — os
+  flags do registo (0x82/0x84/0x86) escolhem as variantes 2/4/6;
+- `$9C71/$9CD5/$9D0A` são as sub-máquinas de ataque (timers 8/0x13 e
+  0x26/0x17; a 6 sorteia 2/4 de `$DB8D`), com os streams de metasprite
+  `$DB62/$DBA7`.
+
+Portado: o helper `_probe_player_box` ($809CA4 + os halfs do jogador),
+`_spawn_enemy` para os registos `unknown` do $61, `_mimic_update` (reveal,
+janela de ataque por variante e cooldown 0x3C) e `tools/check_mimic.py` na
+regressão (unit: flags 2/4/6 e cooldown; runtime: área 6 com o jogador no
+primeiro registo, state 2/4/6 e regresso a 0). **Pendente:** as sub-máquinas
+de ataque/animação; o port não dá dano durante o reveal (o bit `$20`/`$2C`
+do ROM não está modelado). O extractor ainda tipa `$61` `unknown`; o spawn
+especial cobre a árvore actual e o `SPECIES_KIND_MAP` só muda quando a
+máquina completa entrar.
+
+Descoberta para os próximos: `$06`, `$10`, `$2C` não são walkers — leem/
+escrevem a task do jogador (`$1034/$103D/$104C/$104E/$1056`) e as tabelas
+internas, tal como o `$2C` que dispara o hit pass com `y+0x10`. O censo dos
+"estados" conta a tabela externa, não as sub-máquinas; planear cada um com a
+take e não pela contagem.

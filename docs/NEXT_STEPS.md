@@ -214,10 +214,18 @@ estados, que helpers e que arte cada espécie tem. Ordem de ataque:
    regressão. O *kill a tiro* fica pendente da convenção do acerto no
    chão (§3 abaixo).
 5. `$06`, `$30`, `$61`; depois os de 5 estados; `$50`/`$20`/`$9C` no fim.
+   **`$61` parcial a 2026-12-06:** o trigger de proximidade `$809CA4`
+   (`_probe_player_box`, record `$81:DB5E` 64×64), os flags 2/4/6 e o
+   cooldown 0x3C estão portados; `tools/check_mimic.py` cobre o reveal e o
+   regresso. As sub-máquinas de ataque (`$9C71/$9CD5/$9D0A`) e a animação
+   `$DB62/$DBA7` ficam para a próxima sessão. O ogro/`$06`/`$10`/`$2C`
+   leem/escrevem a task do jogador (`$1034`, `$104C`), não são walkers
+   simples; o censo dos estados não conta as tabelas internas.
 
 Antes das espécies, portar os helpers partilhados (§4 do censo): probe
-rectangular `$809CA4`, colisão `$808C31/$808BED`, allocator `$82877B`, random
-`$BC904B`. Sem eles cada espécie é uma ilha.
+`$809CA4` (feito: `_probe_player_box`, usado pelo mímico), allocator
+`$82877B` (já existe como `_alloc`/spawns), `$BC904B` (LCG do poço; falta
+expor um RNG genérico) e colisão `$808C31/$808BED` (ainda por generalizar).
 
 Método já provado duas vezes (ghoul `$67`, Arma `$A5`):
 

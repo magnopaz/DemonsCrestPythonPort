@@ -463,6 +463,16 @@ def main() -> int:
         check(hit_proc.returncode == 0,
               "hit geometry: check failed\n" + hit_proc.stdout[-800:])
 
+        # ---- Species $61: the mimic's proximity reveal/cooldown ----
+        mimic_proc = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "check_mimic.py"),
+             "--binary", str(binary), "--assets", str(assets),
+             "--tmp", str(out)],
+            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, timeout=300)
+        check(mimic_proc.returncode == 0,
+              "mimic: check failed\n" + mimic_proc.stdout[-800:])
+
         # ---- Species $09: the cemetery Hippogriff fight ----
         hip_proc = subprocess.run(
             [sys.executable, str(ROOT / "tools" / "check_hippogriff.py"),
@@ -808,6 +818,7 @@ def main() -> int:
           "pit boss opening/launch + damage, "
           "boss hp/damage (boss_hp.txt), arma2 intro flag, belth fight, "
           "ogre hop cycle, ROM hit geometry (sum-of-halves), "
+          "mimic $61 reveal/cooldown, "
           "boss defeat + multi-area loads)")
     return 0
 

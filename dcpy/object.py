@@ -673,6 +673,12 @@ def objects_init(pool: ObjectPool, level) -> None:
                 src.species == OGRE_SPECIES:
             _spawn_ogre(pool, src)
         elif src.type == LEVEL_OBJECT_UNKNOWN and \
+                src.species == MIMIC_SPECIES:
+            # The extractor still types $61 unknown; the mimic is a real
+            # enemy (player-shaped art) and must enter the pool for its
+            # proximity trigger to run.
+            _spawn_enemy(pool, src)
+        elif src.type == LEVEL_OBJECT_UNKNOWN and \
                 src.species in (PIT_CORE_SPECIES, PIT_BODY_SPECIES,
                                 PIT_EYE_SPECIES):
             _spawn_unknown(pool, src)
@@ -693,6 +699,24 @@ def _player_touches(o: Object, player) -> bool:
     px = player.x
     py = player.y - 10.0
     return abs(ox - px) < 16.0 and abs(oy - py) < 20.0
+
+
+# The player's own record half extents.  $809CA4 reads the player pointer at
+# $1028 and adds its first two words to the caller's record before the box
+# test; the port player is a 12x22 body (6x11 half extents).
+PLAYER_PROBE_HALF = (6.0, 11.0)
+
+
+def _probe_player_box(o: Object, player, dx: float, dy: float) -> bool:
+    """$809CA4: the player inside the object's (dx, dy) record box.
+
+    The ROM adds the player's own half extents to the record's first two
+    words; the resulting range is symmetric around the object origin.  Used
+    by the mimic ($61, record $81:DB5E = 64x64) and the other player-task
+    traps.  The carry is inverted in the callers, so this returns "inside".
+    """
+    return (abs(player.x - fx_to_float(o.x_fx)) < dx + PLAYER_PROBE_HALF[0] and
+            abs(player.y - fx_to_float(o.y_fx)) < dy + PLAYER_PROBE_HALF[1])
 
 
 def _damage_player(player, ox: float, amount: int) -> None:
@@ -1071,6 +1095,17 @@ OGRE_HOP_DX = 200.0          # measured per-hop travel toward the player
 OGRE_ARM_FRAMES = 40         # measured (0,2) countdown before liftoff
 OGRE_COOLDOWN = 300          # measured state-4 dwell before re-arming
 OGRE_PROBE_DROP = 104.0      # $34 + $0068: where the probe looks
+
+# Mimic ($61, update $83:9BFF, art captured as a player-shaped sheet).  State 0
+# waits for the player inside the 64x64 record $81:DB5E and then takes the
+# room record's flags as the state ($05 = $03: 2/4/6 are the three attack
+# variants).  The ROM's attack sub-machines ($9C71/$9CD5/$9D0A) and the
+# animation streams ($DB62/$DBA7) are not ported yet; the reveal, the measured
+# attack windows and the 0x3C cooldown are (docs/SPECIES_CENSUS.md).
+MIMIC_SPECIES = 0x61
+MIMIC_TRIGGER = (64.0, 64.0)     # $81:DB5E first two words
+MIMIC_ATTACK_BY_STATE = {2: 27, 4: 61, 6: 61}  # 8+0x13 / 0x26+0x17
+MIMIC_COOLDOWN = 0x3C            # $38 before the next proximity check
 PIT_EYE_RELEASE = 220     # frames of fight before $1DF7: the body starts up
 
 # One row per satellite (records with flags 0..9), straight from the ROM's
@@ -2440,6 +2475,32 @@ def _ogre_update(pool: ObjectPool, o: Object, level, player) -> None:
             o.substate = 0
 
 
+def _mimic_update(pool: ObjectPool, o: Object, level, player) -> None:
+    """Species $61: the player-shaped mimic's reveal/cooldown slice.
+
+    The full ROM machine is a set of attack animations selected by the room
+    record's flags; this port keeps the trigger and the timing so the object
+    is no longer a static placeholder.  The attack sub-machines and the
+    metasprite streams are documented as pending in docs/SPECIES_CENSUS.md.
+    """
+    if o.state == 0:
+        if o.phase > 0:
+            o.phase -= 1
+            return
+        if _probe_player_box(o, player, *MIMIC_TRIGGER):
+            variant = o.flags & 0x0F
+            o.state = variant if variant in MIMIC_ATTACK_BY_STATE else 2
+            o.phase = MIMIC_ATTACK_BY_STATE[o.state]
+            o.damage = 1
+        return
+    # 2/4/6: the variant's attack window; then idle with the $38 cooldown.
+    if o.phase > 0:
+        o.phase -= 1
+    if o.phase <= 0:
+        o.state = 0
+        o.phase = MIMIC_COOLDOWN
+
+
 def objects_update(pool: ObjectPool, level, player) -> None:
     pool.boss_alive = False
     # authored spawner drip: one frame off every waiting entry, then
@@ -3083,6 +3144,8 @@ def objects_update(pool: ObjectPool, level, player) -> None:
                 # Authentic $83:AF74 handler (see GhoulUpdate above). The
                 # contact-damage tail below still runs for ghouls.
                 _ghoul_update(o, level, player, pool)
+            elif o.species == MIMIC_SPECIES:
+                _mimic_update(pool, o, level, player)
             else:
                 # Generic enemy for species whose ROM handler is not ported yet.
                 # Placement decides the style: enemies spawned well above a

@@ -124,7 +124,11 @@ no script.
    tabelas próprias. O `$68` ainda não tem arte: a captura injectada não desenha
    com flags 0 e desaparece com `--flags 0x84`; precisa do contexto da sala.
 3. `$63` (35, 3 estados, arte pronta) — primeiro inimigo "de verdade".
-4. `$06` (16, 3), `$30` (12, 4), `$61` (10, 4, arte pronta).
+4. `$06` (16, 3), `$30` (12, 4), `$61` (10, 4, arte pronta). **`$61`
+   parcial (2026-12-06):** trigger de proximidade `$809CA4` (64×64), flags
+   2/4/6 e cooldown 0x3C portados e no `check_mimic.py`; as sub-máquinas de
+   ataque (`$9C71/$9CD5/$9D0A`) e os streams de animação `$DB62/$DBA7` ficam
+   para a próxima sessão.
 5. `$79`/`$73`/`$71`/`$65`/`$93`/`$12` (5 estados cada).
 6. `$50`/`$20` (10 estados) e `$9C` (5) por último: são as máquinas maiores.
 
