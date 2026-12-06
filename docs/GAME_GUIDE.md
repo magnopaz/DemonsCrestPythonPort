@@ -180,8 +180,10 @@ objectos chegam ao room JSON" é afirmado por `tools/check_objects.py`.
   - sem entrada → o boss usa `DEFAULT_BOSS_HP = 8` e o dano do projéctil —
     o `check_boss_hp.py` **falha** se uma espécie nova ficar nesse estado.
 - **Inimigos comuns**: HP vem de `enemy_defs.status(species).hp`
-  (`assets/authored/enemies.json`, escrito pelo Enemy Editor) com fallback
-  para 1; o dano de contacto de `enemy_defs.status().contact_damage`.
+  (`assets/authored/enemies.json`, escrito pelo Enemy Editor); sem definição
+  autoral usa o HP nativo do ROM (`hitboxes.json` → `hitboxes.hp()`, ex.:
+  `$10` = 4), e só depois o fallback 2/3. O dano de contacto vem de
+  `enemy_defs.status().contact_damage`.
   O dano do tiro usa a row nativa do ROM (`hitboxes.json` →
   `dcpy/hitboxes.py`), com as dez colunas de `dcpy/bosses.py`; `0` na coluna
   é imune (tiro consumido, sem dano/clarão). `forms_damage` autoral ganha à

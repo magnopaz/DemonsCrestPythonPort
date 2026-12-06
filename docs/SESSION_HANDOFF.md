@@ -1150,3 +1150,15 @@ continua a passar.
 (`DISPLAY=:99 .venv/bin/python tools/run_regression.py`) → **verde excepto o
 áudio conhecido** (demos 6/7/9/11/12/13/10, bosses, hit geometry, etc.). Não
 foi preciso restringir a row: os demos de forma não mudaram de veredicto.
+
+**Sweep do ogro (2026-12-06):** com `--inject-dy` a −12/−8/−4/0/+8 o tiro
+acerta; a −16 e +16/+24/+32 falha. A amostragem frame a frame mostra o alvo a
+412 (dy=8) no caso −16 a **falhar** e a 436 (dy=16) no caso +8 a **acertar**;
+a assimetria é real nesta montagem, não vem de o `settled_y` mudar, e o
+`+$28` do init continua a não validar. O port mantém 12x12 e a row/HP nativos
+(ver acima).
+
+**Regressão (2026-12-06, HP nativo):** `DISPLAY=:99 .venv/bin/python
+tools/run_regression.py` → **verde excepto o áudio conhecido**; o checker
+afirma `$10`=4 HP e `$67`=2 no spawn, e a row/HP nativos não alteraram os
+demos de forma.

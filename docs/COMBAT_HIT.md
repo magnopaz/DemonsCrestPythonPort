@@ -130,18 +130,27 @@ válida e 134 entradas com row/HP; o ogro `$63` fica sem caixa mas com a row
    do valor de `Y` no block watch ou do caminho interpretado do `LDY $28`, não
    um registo por estado; até ser explicado, o port mantém 12x12 para o ogre.
    O ogre *é* atingível a tiro e morre em dois tiros (HP 2, row Fire=1).
+   **Sweep empírico (2026-12-06, `--inject-dy`):** com o ogro injectado a
+   −12/−8/−4/0/+8 px do jogador o tiro acerta; a −16 e +16/+24/+32 falha.
+   A amostragem frame a frame mostra o alvo a 412 (dy=8) quando o tiro passa
+   no caso −16 e a **falhar**, e a 436 (dy=16) no caso +8 e a **acertar** — a
+   assimetria é real nesta montagem e não é explicada por um registo
+   simétrico; o `+$28` do init continua a não validar e o fallback 12x12 fica
+   como aproximação até o alvo/atacante ser lido no próprio bloco com os
+   offsets certos.
 4. **Bosses**: as caixas do port (Somulo 40x46, restantes 20x24, olhos 8x8)
    continuam as antigas; `hitboxes.json` já traz `$A5` 8x18, `$6B` 12x16,
    `$6C` 6x6, `$BC` 6x6/16x40, mas só depois de verificar a origem de cada um.
-5. **Dano**: os inimigos nativos já usam a row de bytes do ROM
+5. **Dano e HP**: os inimigos nativos usam a row de bytes do ROM
    (`+$2E` + atacante `$36`) com as dez colunas do `dcpy/bosses.py`; a linha
    autoral (`forms_damage`) continua a ganhar. `0` na coluna = imune (o tiro
-   é consumido mas não há dano nem clarão). **Falta**: os bosses continuam a
-   usar a tabela do `boss_hp.txt` (que já coincide com as rows medidas para
-   `$A5`/`$BC`) e a urna mantém o caminho de quebra próprio (a row dela é toda
-   1, por isso não muda nada). O HP nativo (`+$36`) ainda não substituiu o HP
-   do `_spawn_enemy`; a comparação por espécie fica para quando as origens
-   dos bosses forem verificadas.
+   é consumido mas não há dano nem clarão). O HP nativo (`+$36`) também
+   alimenta `_spawn_enemy`/`_spawn_ogre` quando a espécie não tem definição
+   autoral (ex.: `$10` = 4; `$67`/`$63` = 2); um byte negativo (0xFF) fica de
+   fora até haver um flag de invulnerabilidade próprio. **Falta**: os bosses
+   continuam a usar a tabela do `boss_hp.txt` (que já coincide com as rows
+   medidas para `$A5`/`$BC`) e a urna mantém o caminho de quebra próprio (a
+   row dela é toda 1, por isso não muda nada).
 
 ## 4. Ferramenta
 
@@ -248,6 +257,10 @@ O que mudou no port:
   (base=Fire, Earth=Earth, Air=Aerial, Water=Tidal, Time=Legendary,
   Ultimate=Ultimate). Uma coluna 0 é imune: o tiro é consumido, mas não há
   dano nem clarão. A linha autoral continua a ganhar.
+- `_spawn_enemy`/`_spawn_ogre`: o HP nativo (`+$36`) vindo do `hitboxes.json`
+  substitui o fallback 2/3 nas espécies sem definição autoral (`$10` = 4,
+  `$67`/`$63` = 2); HP ≥0x80 (invulnerável no ROM) fica no fallback até
+  existir um flag próprio.
 - `tools/check_hit_geometry.py` (na regressão): teste unitário da caixa
   (dy=18 acerta, dy=19 não, dx=12 não), das rows (ghoul base/Time/Ultimate
   = 1/2/1; `$1D` Fire=0 imune) e do kill de dois tiros do ghoul e do ogro,

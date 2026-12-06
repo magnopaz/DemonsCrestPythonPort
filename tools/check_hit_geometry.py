@@ -37,7 +37,8 @@ sys.path.insert(0, str(ROOT))
 from dcpy import hitboxes  # noqa: E402
 from dcpy.consts import (CREST_BASE, CREST_TIME, CREST_ULTIMATE,  # noqa: E402
                          OBJECT_ENEMY)
-from dcpy.object import ObjectPool, objects_check_projectiles  # noqa: E402
+from dcpy.object import (ObjectPool, _spawn_enemy,  # noqa: E402
+                         objects_check_projectiles)
 from dcpy.projectile import (  # noqa: E402
     PLAYER_FIREBALL_X_OFFSET, PLAYER_FIREBALL_Y_OFFSET, ProjectilePool)
 
@@ -86,6 +87,21 @@ def unit_pass(assets: Path) -> list[str]:
         if hitboxes.half(0x63) is not None:
             errors.append("the ogre's +$28 now validates as a box; update the "
                           "12x12 fallback comment")
+
+        # The native HP byte feeds _spawn_enemy/_spawn_ogre for species
+        # without an authored definition ($10 = 4, $67 = 2).
+        for sp in (0x10, 0x67):
+            want = hitboxes.hp(sp)
+            if want is None or want >= 0x80:
+                continue
+            pool = ObjectPool()
+            _spawn_enemy(pool, SimpleNamespace(species=sp, flags=0,
+                                               x=0.0, y=0.0))
+            target = next((o for o in pool.slots
+                           if o.active and o.species == sp), None)
+            got = target.hp if target is not None else None
+            if got != want:
+                errors.append(f"spawned ${sp:02x} HP is {got}, want {want}")
 
     def trial(dx: float, dy: float) -> bool:
         pool = ObjectPool()
@@ -299,7 +315,7 @@ def main() -> int:
             print(f"  - {message}")
         return 1
     print("hit geometry: PASS (sum-of-halves box, ghoul 8x15, spawn 18/-8, "
-          "ogre 2-hit kill, ROM damage rows)")
+          "ogre 2-hit kill, ROM damage rows/HP)")
     return 0
 
 

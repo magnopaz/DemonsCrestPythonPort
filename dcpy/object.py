@@ -299,7 +299,15 @@ def _spawn_enemy(pool: ObjectPool, src) -> None:
         o.damage = max(0, as_int(status.get("contact_damage"), 1))
         _queue_def_sound(pool, defn, "spawn")
     else:
-        o.hp = 3 if src.species == 0x26 else 2
+        # Native HP from the bank-$81 record when it was extracted.  A
+        # negative byte (0xFF) means "not a damage target" in the ROM; no
+        # spawned enemy type currently hits that case, so fall back to the
+        # port's old defaults rather than inventing an invulnerable flag.
+        rom_hp = hitboxes.hp(src.species)
+        if rom_hp is not None and rom_hp < 0x80:
+            o.hp = max(1, rom_hp)
+        else:
+            o.hp = 3 if src.species == 0x26 else 2
     o.max_hp = o.hp
     if env_flag("DC_BOSS_HURT"):  # test hook: show the damage tint
         o.hp = o.max_hp // 2 if o.max_hp > 1 else 1
@@ -574,7 +582,9 @@ def _spawn_ogre(pool: ObjectPool, src) -> None:
         o.hp = max(1, as_int(status.get("hp"), 2))
         o.damage = max(0, as_int(status.get("contact_damage"), 1))
     else:
-        o.hp = 2
+        rom_hp = hitboxes.hp(src.species)
+        o.hp = (max(1, rom_hp) if rom_hp is not None and rom_hp < 0x80
+                else 2)
     o.max_hp = o.hp
     o.state = 0
     o.substate = 0
