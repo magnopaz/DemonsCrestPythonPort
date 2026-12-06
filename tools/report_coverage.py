@@ -135,8 +135,12 @@ def main() -> int:
     hitbox_path = args.assets / "hitboxes.json"
     if hitbox_path.is_file():
         hitbox_doc = json.loads(hitbox_path.read_text()).get("species") or {}
-    with_box = sum(1 for s in rom_species
-                   if f"{s:02x}" in hitbox_doc or s in (0x40, 0x67))
+    with_box = 0
+    for s in rom_species:
+        entry = hitbox_doc.get(f"{s:02x}")
+        if (isinstance(entry, dict) and "half_w" in entry and
+                "half_h" in entry) or s in (0x40, 0x67):
+            with_box += 1
     print(f"species with a hitbox ...... {with_box}/{len(rom_species)}"
           f"  (ROM bank $81 records)")
     print(f"rooms with a BG2 tilemap ... {bg2}/{len(rooms)}")

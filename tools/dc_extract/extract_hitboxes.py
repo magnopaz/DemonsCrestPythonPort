@@ -16,11 +16,13 @@ The hit pass at `$82:880F` runs with DB = $81 and proves the record layout
 sign, then reads the damage row byte and subtracts it from the target's HP.
 
 This tool follows the init table and the `JSL` stubs into the real init body,
-then scans the first 0x80 bytes for the immediate stores.  It only emits a
-record when the box and the damage row validate against the ROM, so a false
-positive from an unrelated immediate is dropped instead of poisoning the
-port.  The output is `assets/generated/hitboxes.json`; the port keeps a tiny
-built-in fallback for the few species that matter when the file is absent.
+then scans the first 0x80 bytes for the immediate stores.  A species is emitted
+when its box, its damage row or its HP validates against the ROM; entries
+without `half_w`/`half_h` are data-only (the `+$28` pointer is not a hitbox,
+as with the ogre `$63`) and the runtime loader ignores them.  A false positive
+from an unrelated immediate is dropped instead of poisoning the port.  The
+output is `assets/generated/hitboxes.json`; the port keeps a tiny built-in
+fallback for the few species that matter when the file is absent.
 
 Usage:
   python3 tools/dc_extract/extract_hitboxes.py \
@@ -69,14 +71,19 @@ def validate_box(rom: Rom, addr: int) -> tuple[int, int] | None:
 
 
 def validate_damage_row(rom: Rom, addr: int) -> bool:
-    """Rows are 16 small bytes; an unrelated pointer reads as code."""
+    """Rows are mostly small bytes; the 16th byte can be unrelated data.
+
+    The ogre's row ($81:DC08) is `01 01 00 01 03 02 01 02 02 01 05 05 01 04
+    07 68` -- the first twelve are the damage columns and the tail differs.
+    Code read as data starts with opcodes/immediates, so requiring ten small
+    bytes in the first twelve separates the two cases.
+    """
     if not 0x8000 <= addr < 0x10000:
         return False
     row = rom.bytes(BANK_RECORD, addr, 16)
     if len(row) != 16:
         return False
-    small = sum(1 for b in row if b <= 20)
-    return small >= 10 and max(row) <= 64
+    return sum(1 for b in row[:12] if b <= 20) >= 10
 
 
 def scan_init(rom: Rom, bank: int, addr: int) -> dict:
@@ -134,23 +141,31 @@ def main() -> int:
         fields = scan_init(rom, bank, addr)
         p28 = fields.get(0x28)
         box = validate_box(rom, p28) if p28 else None
-        if box is None:
-            continue
         row = fields.get(0x2E)
-        data = {
-            "half_w": box[0],
-            "half_h": box[1],
-            "init": f"{bank:02x}:{addr:04x}",
-            "record": f"81:{p28:04x}",
-        }
+        row_ok = bool(row and validate_damage_row(rom, row))
+        has_hp = 0x36 in fields
+        # A species can have a damage row/HP even when the +$28 pointer does
+        # not validate as a hitbox (the ogre $63 is the measured case).  Keep
+        # that data in the file; the runtime loader only consumes entries with
+        # half_w/half_h.
+        if box is None and not row_ok and not has_hp:
+            continue
+        data = {"init": f"{bank:02x}:{addr:04x}"}
+        if box is not None:
+            data["half_w"] = box[0]
+            data["half_h"] = box[1]
+        if p28:
+            data["record"] = f"81:{p28:04x}"
+            if box is None:
+                data["note"] = "+$28 does not validate as a hitbox record"
         # +$2A and +$2E are adjacent records used by the solid probe and
         # the damage row; only expose values that validate against the ROM.
         p2a = fields.get(0x2A)
         if p2a and validate_box(rom, p2a):
             data["probe_record"] = f"81:{p2a:04x}"
-        if row and validate_damage_row(rom, row):
+        if row_ok:
             data["damage_row"] = f"81:{row:04x}"
-        if 0x36 in fields:
+        if has_hp:
             data["hp"] = fields[0x36]
         species[f"{sp:02x}"] = data
 
@@ -162,11 +177,15 @@ def main() -> int:
         "species": species,
     }, indent=1) + "\n")
     if not args.quiet:
-        print(f"hitboxes: {len(species)} species -> {out}")
+        boxes = sum(1 for d in species.values() if "half_w" in d)
+        print(f"hitboxes: {len(species)} species ({boxes} with a valid box) "
+              f"-> {out}")
         for key in ("67", "2c", "40", "57", "63", "50", "7b", "a5", "bc"):
             if key in species:
                 d = species[key]
-                print(f"  ${key}: half={d['half_w']}x{d['half_h']}"
+                box = (f"{d['half_w']}x{d['half_h']}"
+                       if "half_w" in d else "no box")
+                print(f"  ${key}: {box}"
                       f" row={d.get('damage_row', '-')} hp={d.get('hp', '-')}")
     return 0
 

@@ -1077,7 +1077,8 @@ andar, saltar o bloco de 32 px, disparar): `DB=$81`, atacante `X=$D614`
 inimigos (antes ±12 fixo), `dcpy/projectile.py` spawn 18/−8,
 `tools/dc_extract/extract_hitboxes.py` (varre a tabela de inits `$82:8300`,
 segue stubs JSL, valida caixa/row e escreve `assets/generated/hitboxes.json`,
-93 espécies; passo 1b do `build_assets.sh`), `tools/oracle/probe_hit_geometry.py`
+93 com caixa + 41 data-only; passo 1b do `build_assets.sh`),
+`tools/oracle/probe_hit_geometry.py`
 (save + plano de controlador + block watches, com `--stop-on-hit`) e
 `tools/check_hit_geometry.py` na regressão (dy=18 acerta o ghoul, dy=19 não,
 dx=12 não; corrida real na área 2 confirma o spawn a −8 e o dano).

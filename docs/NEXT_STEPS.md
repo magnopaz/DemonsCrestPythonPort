@@ -365,7 +365,8 @@ Nada disto bloqueia; está aqui para não se perder.
 - ~~**Tiro rasteiro não acerta inimigos no chão**~~ — **resolvido a
   2026-12-05**: a convenção do acerto foi fechada (`docs/COMBAT_HIT.md`):
   banco `$81`, caixa = soma das metades, dano por row de bytes. O port passou
-  a usar os registos (`dcpy/hitboxes.py`, `hitboxes.json` com 93 espécies) e
+  a usar os registos (`dcpy/hitboxes.py`, `hitboxes.json` com 93 espécies com
+caixa) e
   o spawn do tiro foi corrigido para `x±18, y−8` (medido). O ghoul `$67`
   (8x15) já acerta a dy=18; o checker `tools/check_hit_geometry.py` está na
   regressão. **Falta**: o ogre `$63` foi medido vivo a 2026-12-06

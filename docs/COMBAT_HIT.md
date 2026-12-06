@@ -110,7 +110,9 @@ O clarão `$41` só nasce quando o dano é diferente de zero ($892D), e o
 `$82:880F` devolve carry=1 no acerto.
 
 Ver `tools/dc_extract/extract_hitboxes.py` (lê os inits das espécies e valida
-caixa + row), `assets/generated/hitboxes.json` (93 espécies) e
+caixa + row), `assets/generated/hitboxes.json` (93 espécies com caixa
+válida e 134 entradas com row/HP; o ogro `$63` fica sem caixa mas com a row
+`$DC08` e HP 2) e
 `tools/oracle/probe_hit_geometry.py` (replay/save + block watches).
 
 ## 3. O que continua aberto
@@ -232,7 +234,8 @@ O que mudou no port:
   (4+15=19); antes precisava de dy≤12.
 - `tools/dc_extract/extract_hitboxes.py`: lê a tabela de inits `$82:8300`,
   segue os stubs `JSL`, extrai `+$28/+$2A/+$2E/+$36` e valida os registos;
-  escreve `assets/generated/hitboxes.json` (93 espécies; `build_assets.sh`
+  escreve `assets/generated/hitboxes.json` (93 espécies com caixa; o resto
+fica como row/HP quando valida; `build_assets.sh`
   chama-o no passo 1b).
 - `tools/check_hit_geometry.py` (na regressão): teste unitário da caixa
   (dy=18 acerta, dy=19 não, dx=12 não) e corrida real na área 2 que confirma o
