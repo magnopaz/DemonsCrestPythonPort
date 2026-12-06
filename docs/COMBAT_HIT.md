@@ -127,3 +127,43 @@ O `trace_stage` também ganhou `--from G` (só amostra a partir de G, sem
 perder o replay desde o boot), escrita incremental do CSV (uma corrida que
 morre não perde as amostras já lidas) e um `run_to_patient` sem o limite de
 120 s para o primeiro frame.
+
+## 5. A take `area2_inimigo_chao` (2026-12-05) — não serve
+
+Gravada desde o boot, 10 614 amostras, `gframe` 1..22 276. Amostrada em
+g12 580..22 000 (passo 20/50): **nunca entra numa sala jogável**.
+
+- g12 580..15 150: `area8d=164` → área 82 (galeria), jogador em (128,128),
+  20+ objectos `$66` parados.
+- g16 001: área 0; g18 000..22 000: `area8d=2` → área 1, jogador em
+  (184,172)/(198,172), os mesmos `$66` sempre nas mesmas posições, `$40`/
+  `$41` estáticos (mount de preview).
+- Em g20 941..21 011 o pool é **idêntico frame a frame** (só o `$05` do
+  jogador muda 10→0): é um ecrã congelado, não um nível a correr.
+
+Conclusão: os presses de B/Y caem outra vez em menus/preview. A take não
+tem inimigos a mover-se nem tiros; não fecha a geometria.
+
+## 6. O caminho que funciona: `save0.sav` + inputs sintéticos
+
+`save0.sav` está **na área 2** (`area8d=4`, jogador em (63,429)). O debug
+server não tem injecção de input directa, mas `replay_input` aceita um
+JSONL com `gframe` a partir do frame actual do save. Com isso o ROM corre a
+sala a sério:
+
+- `0x80` (right) anda; `0x01` (B) salta; `0x11` (B+up) sobe; `0x02` (Y)
+  dispara — a tabela de controlos (`PROJECT_STATE.md` §Controls) confirma.
+- O primeiro obstáculo é um degrau de 16 px em x≈272 (collision cell 17,
+  y25) — precisa de salto.
+- Com right+Y o jogador chega a x=532; nascem objectos `$40` a
+  `player.y - 8..9` (medido em solo e no ar), não a -18 como o port.
+- **Mas** os `$2C` da área 2 aparecem como colunas de 3 (y=391/407/423);
+  quando o jogador chega a ~20 px entram em `02.02/04/06` e o slot some,
+  **sem clarão `$41`**. Ou são um alvo de contacto, ou o `$41` não é o
+  único marcador de acerto. O projéctil do jogador ainda não foi
+  identificado por espécie — o `$40` que nasce move rápido e pára, não
+  a 3 px/frame como o port.
+
+Próximo passo: repetir o `drive_save.py` numa sala com um alvo que faça
+clarão (ghoul $67 na área 1, ogre $63 na área 10) e identificar o slot do
+tiro pelo movimento de 3 px/frame. O `save0` só tem $2C, que não serve.
