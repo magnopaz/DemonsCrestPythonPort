@@ -5,9 +5,10 @@ Two modes, both writing the same CSV (`gframe,area8d,area,state,sub,x,y,species`
 
   save <file.sav> [--frames N]
       Resume a save paused, run N frames, and dump the area byte ($008D), the
-      player task ($1000..$1035) and the 26 object slots ($1080, stride $50).
+      player task ($1000..$1035) and the 41 object slots ($1080..$1D4F,
+      stride $50; the allocator hands out slots from $1300 up).
 
-  replay <take dir> [--step N] [--limit G]
+  replay <take dir> [--step N] [--limit G] [--from G]
       Replay an input-only take recorded with SNESREC_AUTORECORD=1 (the log must
       start at guest frame 1) and sample every N frames. Takes recorded
       mid-session do not replay: the log has no boot prefix.
@@ -120,7 +121,10 @@ def sample(c: Client, gframe: int, objects: bool = False) -> dict:
     y = (win[0x33] | win[0x34] << 8 | win[0x35] << 16) / 256.0
     pool = win[0x80:]
     slots = []
-    for i in range(26):
+    # The object loop runs from $1080 to $1D4F (stride $50) = 41 slots.
+    # Earlier takes were read with a 26-slot limit, so anything allocated
+    # past slot 25 (shards, hit sparks, late shots) never reached a blob.
+    for i in range(41):
         rec = pool[i * 0x50:(i + 1) * 0x50]
         if not any(rec):
             continue
@@ -150,6 +154,24 @@ def write_csv(rows: list[dict], out: Path) -> None:
         w.writeheader()
         w.writerows(rows)
     print(f"trace_stage: {len(rows)} rows -> {out}")
+
+
+def run_to_patient(c: Client, target: int, timeout: float = 1800.0) -> None:
+    """Like Client.run_to, without the 120 s cap.
+
+    A replay's first sample can be thousands of frames after boot; the
+    emulator needs minutes to get there, and the short deadline turns that
+    into a spurious failure.
+    """
+    if target <= c.frame():
+        return
+    c.cmd(f"run_to_frame {target}")
+    deadline = time.monotonic() + timeout
+    while c.frame() < target:
+        if time.monotonic() > deadline:
+            raise RuntimeError(f"timeout waiting for frame {target}")
+        time.sleep(0.05)
+    time.sleep(0.02)
 
 
 def mode_save(args) -> int:
@@ -216,11 +238,30 @@ def mode_replay(args) -> int:
             raise SystemExit("trace_stage: replay_input loaded 0 samples "
                              "(compact JSON required)")
         last = args.limit or samples[-1]["frame"]
-        rows = []
-        for g in range(1, last + 1, args.step):
-            c.run_to(g)
-            rows.append(sample(c, g, args.objects))
-        write_csv(rows, Path(args.out))
+        first = max(1, args.from_frame)
+        if first > 1:
+            run_to_patient(c, first)
+        # Write incrementally: a long replay can die (the emulator aborts on
+        # some takes), and losing every sample because the CSV is only
+        # written at the end wastes the whole run.
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        fh = open(out, "w", newline="")
+        writer = None
+        rows = 0
+        try:
+            for g in range(first, last + 1, args.step):
+                run_to_patient(c, g, timeout=600.0)
+                row = sample(c, g, args.objects)
+                if writer is None:
+                    writer = csv.DictWriter(fh, fieldnames=list(row))
+                    writer.writeheader()
+                writer.writerow(row)
+                fh.flush()
+                rows += 1
+        finally:
+            fh.close()
+        print(f"trace_stage: {rows} rows -> {out}")
     finally:
         proc.terminate()
         try:
@@ -242,6 +283,8 @@ def main() -> int:
                     help="replay mode: sample every N frames (default 20)")
     ap.add_argument("--limit", type=int, default=0,
                     help="replay mode: stop at this guest frame")
+    ap.add_argument("--from", dest="from_frame", type=int, default=1,
+                    help="replay mode: start sampling at this guest frame")
     ap.add_argument("--objects", action="store_true",
                     help="replay mode: also dump every live slot (species@x,y)")
     ap.add_argument("--port", type=int, default=4478)

@@ -114,3 +114,16 @@ tem `break_add` e o `probe_hit_records.py` já sabe pôr o jogo nesse frame.
 Lição de ambiente: o `run_to` do `trace_stage` tem um deadline de 120 s e
 rebenta num replay longo; o probe faz o seu próprio polling
 (`--timeout`, 900 s por omissão).
+
+**41 slots vs 26.** O `trace_stage` lia `range(26)` slots, mas o loop de
+objectos do ROM vai de `$1080` a `$1D4F` (stride `$50`) = **41 slots**, e o
+allocator (`$82:8D0C`) começa em `$1300` (slot 8). Tudo o que fosse alocado
+tarde — clarões, estilhaços, tiros — podia cair nos slots 26-40 e nunca
+aparecia nos blobs antigos. O `trace_stage` passou a ler os 41; os blobs
+anteriores (Belth, Ogre, mapa) devem ser relidos com esta versão antes de
+se concluir que uma espécie "não existe" no pool.
+
+O `trace_stage` também ganhou `--from G` (só amostra a partir de G, sem
+perder o replay desde o boot), escrita incremental do CSV (uma corrida que
+morre não perde as amostras já lidas) e um `run_to_patient` sem o limite de
+120 s para o primeiro frame.
