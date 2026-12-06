@@ -373,7 +373,9 @@ caixa) e
   (`--inject 0x63`; tiro acerta, row `$81:DC08`, HP 2→1), mas o `Y` do bloco
   `$88A3` é `$DC41` enquanto o slot `+$28` lê `$DC42` — anomalia de 1 byte por
   explicar, o port mantém 12x12; as caixas dos bosses/urnas continuam as do
-  port, e a row de dano do ROM ainda não substituiu `dcpy/bosses.py`.
+  port. A row de dano do ROM já está ligada aos inimigos nativos (colunas de
+  `bosses.py`, 0=imune; checker no `check_hit_geometry`); os bosses continuam
+  com `boss_hp.txt`.
 
 ---
 

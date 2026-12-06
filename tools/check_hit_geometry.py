@@ -29,17 +29,21 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from dcpy import hitboxes  # noqa: E402
-from dcpy.consts import OBJECT_ENEMY  # noqa: E402
+from dcpy.consts import (CREST_BASE, CREST_TIME, CREST_ULTIMATE,  # noqa: E402
+                         OBJECT_ENEMY)
 from dcpy.object import ObjectPool, objects_check_projectiles  # noqa: E402
 from dcpy.projectile import (  # noqa: E402
     PLAYER_FIREBALL_X_OFFSET, PLAYER_FIREBALL_Y_OFFSET, ProjectilePool)
 
 FX = 256
+PLAYER = SimpleNamespace(crest_form=CREST_BASE, on_ground=True,
+                         active_talisman=0)
 
 
 def parse_args() -> argparse.Namespace:
@@ -63,6 +67,25 @@ def unit_pass(assets: Path) -> list[str]:
         errors.append("fireball spawn offsets are "
                       f"{(PLAYER_FIREBALL_X_OFFSET, PLAYER_FIREBALL_Y_OFFSET)},"
                       " want (18, 8)")
+
+    # The generated bank-$81 table also carries the first ten damage columns
+    # and the HP byte.  Spot-check the measured rows when the file exists:
+    # ghoul/ogre/urn are Fire=1; the all-zero $79 is scripted; the Dark Demon
+    # row has Tidal=4 (column 7).
+    if hitboxes.has_damage(0x67):
+        for sp, column, want in ((0x67, 0, 1), (0x63, 0, 1), (0x57, 0, 1),
+                                 (0x79, 0, 0), (0xBC, 7, 4)):
+            got = hitboxes.damage(sp, column)
+            if got != want:
+                errors.append(f"species ${sp:02x} column {column} is {got},"
+                              f" want {want}")
+        for sp, want in ((0x67, 2), (0x63, 2)):
+            got = hitboxes.hp(sp)
+            if got != want:
+                errors.append(f"species ${sp:02x} HP is {got}, want {want}")
+        if hitboxes.half(0x63) is not None:
+            errors.append("the ogre's +$28 now validates as a box; update the "
+                          "12x12 fallback comment")
 
     def trial(dx: float, dy: float) -> bool:
         pool = ObjectPool()
@@ -110,13 +133,93 @@ def unit_pass(assets: Path) -> list[str]:
         shot.x_fx = 104 * FX
         shot.y_fx = 104 * FX
         shot.damage = 1
-        objects_check_projectiles(pool, shots, None)
+        objects_check_projectiles(pool, shots, PLAYER)
         expected = 1 - hit
         if ghoul_obj.hp != expected:
             errors.append(f"ghoul hp after hit {hit + 1} is {ghoul_obj.hp},"
                           f" want {expected}")
     if ghoul_obj.active:
         errors.append("the ghoul survived its measured two hits")
+
+    # The native damage row is indexed by the same ten columns as the boss
+    # table: ghoul row $81:DE6C is [1,1,0,1,3,2,1,2,2,1], so base/Time/
+    # Ultimate deal 1/2/1 (the port used to give Ultimate 2).  A $1D row
+    # starts with Fire=0: the projectile is consumed but nothing happens.
+    if hitboxes.has_damage(0x67):
+        def row_damage(form: int) -> int:
+            pool = ObjectPool()
+            target = pool.slots[0]
+            target.active = True
+            target.type = OBJECT_ENEMY
+            target.species = 0x67
+            target.hp = 5
+            target.x_fx = 100 * FX
+            target.y_fx = 100 * FX
+            shots = ProjectilePool()
+            shot = shots.slots[0]
+            shot.active = True
+            shot.x_fx = 104 * FX
+            shot.y_fx = 104 * FX
+            shot.damage = 1
+            player = SimpleNamespace(crest_form=form, on_ground=True,
+                                     active_talisman=0)
+            objects_check_projectiles(pool, shots, player)
+            return 5 - target.hp
+
+        for form, want in ((CREST_BASE, 1), (CREST_TIME, 2),
+                           (CREST_ULTIMATE, 1)):
+            got = row_damage(form)
+            if got != want:
+                errors.append(f"ghoul row damage for form {form} is {got},"
+                              f" want {want}")
+
+        pool = ObjectPool()
+        immune = pool.slots[0]
+        immune.active = True
+        immune.type = OBJECT_ENEMY
+        immune.species = 0x1D
+        immune.state = 1
+        immune.hp = 4
+        immune.x_fx = 100 * FX
+        immune.y_fx = 100 * FX
+        shots = ProjectilePool()
+        shot = shots.slots[0]
+        shot.active = True
+        shot.x_fx = 104 * FX
+        shot.y_fx = 104 * FX
+        objects_check_projectiles(pool, shots, PLAYER)
+        if immune.hp != 4 or immune.hit_flash != 0 or not immune.active:
+            errors.append("a Fire=0 row damaged/flashed the target; got "
+                          f"hp={immune.hp} flash={immune.hit_flash} "
+                          f"active={immune.active}")
+        if shots.slots[0].active:
+            errors.append("a Fire=0 hit did not consume the projectile")
+
+    # Ogre $63: the init +$28 does not validate as a box, so the port keeps
+    # the 12x12 fallback; the extracted row is Fire=1 and HP=2.  A same-level
+    # shot must still kill it in two hits (the pending check_ogre kill item).
+    pool = ObjectPool()
+    ogre = pool.slots[0]
+    ogre.active = True
+    ogre.type = OBJECT_ENEMY
+    ogre.species = 0x63
+    ogre.hp = 2
+    ogre.x_fx = 100 * FX
+    ogre.y_fx = 100 * FX
+    for hit in range(2):
+        shots = ProjectilePool()
+        shot = shots.slots[0]
+        shot.active = True
+        shot.x_fx = 108 * FX
+        shot.y_fx = 108 * FX
+        shot.damage = 1
+        objects_check_projectiles(pool, shots, PLAYER)
+        expected = 1 - hit
+        if ogre.hp != expected:
+            errors.append(f"ogre hp after hit {hit + 1} is {ogre.hp},"
+                          f" want {expected}")
+    if ogre.active:
+        errors.append("the ogre survived its measured two hits")
     return errors
 
 
@@ -195,7 +298,8 @@ def main() -> int:
         for message in errors:
             print(f"  - {message}")
         return 1
-    print("hit geometry: PASS (sum-of-halves box, ghoul 8x15, spawn 18/-8)")
+    print("hit geometry: PASS (sum-of-halves box, ghoul 8x15, spawn 18/-8, "
+          "ogre 2-hit kill, ROM damage rows)")
     return 0
 
 

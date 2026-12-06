@@ -182,6 +182,10 @@ objectos chegam ao room JSON" é afirmado por `tools/check_objects.py`.
 - **Inimigos comuns**: HP vem de `enemy_defs.status(species).hp`
   (`assets/authored/enemies.json`, escrito pelo Enemy Editor) com fallback
   para 1; o dano de contacto de `enemy_defs.status().contact_damage`.
+  O dano do tiro usa a row nativa do ROM (`hitboxes.json` →
+  `dcpy/hitboxes.py`), com as dez colunas de `dcpy/bosses.py`; `0` na coluna
+  é imune (tiro consumido, sem dano/clarão). `forms_damage` autoral ganha à
+  row nativa.
 - **Caixas de hit**: `objects_check_projectiles` (`object.py`) usa a
   convenção do ROM (`docs/COMBAT_HIT.md`): a soma das metades do atacante e do
   alvo. O tiro é 4×4 (`$81:D614`); as espécies vêm de

@@ -13,7 +13,7 @@ import re
 from types import SimpleNamespace
 
 from . import enemy_defs, hitboxes
-from .bosses import boss_damage, boss_hp
+from .bosses import BossDamage, boss_damage, boss_hp
 
 from .consts import (
     CREST_TIME, CREST_ULTIMATE, LEVEL_OBJECT_BOSS,
@@ -3320,6 +3320,12 @@ def objects_check_projectiles(pool: ObjectPool, projectiles, player=None) -> Non
                     # semantics the boss table uses; 0 = N/A, the form
                     # cannot hurt it.  Defense does not shave it, the
                     # same way the boss branch never shaves its row.
+                    #
+                    # Native species use the ROM's bank-$81 damage row
+                    # (hitboxes.json) with the same ten columns; the
+                    # ghoul/ogre row's Fire column is 1, the all-zero $79
+                    # row means immune.  Only the damage values come from
+                    # here: the port's HP/defense model is unchanged.
                     authored_row = (
                         enemy_defs.forms_damage(o.species, o.flags)
                         if player is not None else None)
@@ -3327,19 +3333,30 @@ def objects_check_projectiles(pool: ObjectPool, projectiles, player=None) -> Non
                         dmg = authored_row.for_form(
                             player.crest_form, player.on_ground)
                     elif defn is not None:
+                        # An authored definition is a deliberate stat edit and
+                        # keeps its defense; the native row is the fallback
+                        # for species without an authored entry.
                         defense = max(0, as_int(
                             (defn.get("status") or {}).get("defense"), 0))
                         dmg = max(1, dmg - defense)
-                    if defn is not None:
-                        _queue_def_sound(pool, defn, "hurt")
-                    o.hp -= dmg
-                    o.hit_flash = 8
-                    pool.events |= OBJECT_EVENT_ENEMY_HIT
-                    if o.hp <= 0:
+                    elif player is not None and hitboxes.has_damage(o.species):
+                        row = hitboxes.damage_row(o.species)
+                        dmg = BossDamage(*row).for_form(
+                            player.crest_form, player.on_ground)
+                    # A zero row byte (or an authored N/A) is a hit with no
+                    # damage: the projectile is consumed, but the ROM skips
+                    # the HP subtraction, the flash and the impact sound.
+                    if dmg > 0:
                         if defn is not None:
-                            _queue_def_sound(pool, defn, "death")
-                        _spawn_pickup(pool, ox, oy + 8.0)
-                        o.active = False
+                            _queue_def_sound(pool, defn, "hurt")
+                        o.hp -= dmg
+                        o.hit_flash = 8
+                        pool.events |= OBJECT_EVENT_ENEMY_HIT
+                        if o.hp <= 0:
+                            if defn is not None:
+                                _queue_def_sound(pool, defn, "death")
+                            _spawn_pickup(pool, ox, oy + 8.0)
+                            o.active = False
                     break
             elif o.type == OBJECT_ENEMY_SHOT:
                 if abs(px - ox) <= 8.0 and abs(py - oy) <= 8.0:

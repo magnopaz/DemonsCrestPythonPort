@@ -143,6 +143,18 @@ def main() -> int:
             with_box += 1
     print(f"species with a hitbox ...... {with_box}/{len(rom_species)}"
           f"  (ROM bank $81 records)")
+    with_row = 0
+    with_hp = 0
+    for s in rom_species:
+        entry = hitbox_doc.get(f"{s:02x}")
+        if not isinstance(entry, dict):
+            continue
+        if isinstance(entry.get("damage"), list) and entry["damage"]:
+            with_row += 1
+        if "hp" in entry:
+            with_hp += 1
+    print(f"species with a damage row .. {with_row}/{len(rom_species)}"
+          f"  (HP byte: {with_hp})")
     print(f"rooms with a BG2 tilemap ... {bg2}/{len(rooms)}")
     print(f"species sprite sheets ...... {len(sheets)}")
     print(f"music tracks ............... {len(music)}")

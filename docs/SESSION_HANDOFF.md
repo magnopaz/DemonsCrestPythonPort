@@ -1122,3 +1122,31 @@ recomp (ou comparar com um bloco `$8875`), para decidir se `$DC41` é artefacto
 do block watch/recomp ou um registo real; depois ligar as caixas dos bosses
 (`hitboxes.json` já tem `$A5` 8x18, `$6B` 12x16, `$6C` 6x6, `$BC` 6x6/16x40)
 e a row de dano.
+
+
+## Rows de dano do ROM ligadas aos inimigos (2026-12-06)
+
+O extractor passou a gravar os **dez primeiros bytes da row** de dano (as
+colunas de `dcpy/bosses.py`: Fire/Buster/Claw/DemonFire/EarthGround/EarthAir/
+Aerial/Tidal/Legendary/Ultimate) e o HP no `hitboxes.json` (93 com caixa, 134
+entradas, 65 rows). O `dcpy/hitboxes.py` expõe `damage_row()`,
+`damage(species, column)` e `hp(species)`.
+
+No `objects_check_projectiles`, os inimigos nativos usam a row do ROM
+mapeada pela forma do jogador com `BossDamage.for_form`; a linha autoral
+(`forms_damage`) continua a ganhar. Uma coluna 0 é **imune**: o projéctil é
+consumido, mas não há dano, clarão nem som de impacto (o ROM salta o clarão
+`$41` quando o byte é 0). Isto muda o dano de formas não-base (ex.: ghoul
+Earth 3/2, Time 2, Ultimate 1 — o port dava 1/1/2); os bosses continuam com
+`boss_hp.txt`.
+
+`check_hit_geometry` ganhou: rows base/Time/Ultimate do ghoul = 1/2/1, uma
+row Fire=0 (`$1D`) imune, e o kill de dois tiros do ghoul **e do ogro**
+(fecha o item pendente do `check_ogre`; a nota antiga que dizia que o tiro no
+chão não acertava foi removida do docstring). A corrida real da área 2
+continua a passar.
+
+**Verificação**: `check_hit_geometry` PASS; regressão completa
+(`DISPLAY=:99 .venv/bin/python tools/run_regression.py`) → **verde excepto o
+áudio conhecido** (demos 6/7/9/11/12/13/10, bosses, hit geometry, etc.). Não
+foi preciso restringir a row: os demos de forma não mudaram de veredicto.

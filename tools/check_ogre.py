@@ -16,14 +16,11 @@ Asserted here:
    ported yet; a placeholder lifetime keeps the pool from filling);
    the landed phase walks toward the player (measured ~0.5 px/frame),
    so the ogres close in even without a scripted player;
-4. (death itself is pending on the known hit-convention item: the
-   fireball spawns 18 px above the shooter's feet and the enemy box is
-   +/-12, so a grounded shot cannot hit a grounded enemy -- NEXT_STEPS
-   3 documents it as needing the ROM's convention, not a guessed offset.
-   No ogre actually dies in the measured window -- the $57 pickups in
-   the trace are broken-urn hearts, not ogre drops -- so the kill
-   assertion waits for either a take with ogre kills or the ROM's
-   hit convention.)
+4. (the kill itself is asserted by check_hit_geometry.py: the ROM damage
+   row $81:DC08 gives Fire=1 and HP 2, so two same-level shots kill an
+   ogre. This checker still does not script a kill in the fight window; no
+   ogre dies in the measured take, and the $57 pickups there are
+   broken-urn hearts, not ogre drops.)
 
 Usage:
   python tools/check_ogre.py [--binary tools/demonscrest-py]

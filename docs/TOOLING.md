@@ -370,10 +370,11 @@ anchors, authored overlays, all sheet/species targets), see
 follows the species init table (`$82:8300`, including the `JSL` stubs) and
 extracts the bank-`$81` records the hit pass uses: the two-word box at `+$28`
 (half width/height), the probe record at `+$2A`, the byte damage row at `+$2E`
-and the HP byte at `+$36`. Only records that validate against the ROM are
-written to `hitboxes.json`; the port loads them in `assets.py` and uses them
-in `objects_check_projectiles` (`dcpy/hitboxes.py`). See
-[COMBAT_HIT.md](COMBAT_HIT.md) for the convention and
+(its first ten columns are embedded as `damage`) and the HP byte at `+$36`.
+Species whose box does not validate are still kept when the row or HP does
+(the ogre). The port loads them in `assets.py` and uses them in
+`objects_check_projectiles` (`dcpy/hitboxes.py`), including the native damage
+row for enemies. See [COMBAT_HIT.md](COMBAT_HIT.md) for the convention and
 `tools/check_hit_geometry.py` for the gate.
 
 `tools/oracle/probe_hit_geometry.py --save <sav> --plan

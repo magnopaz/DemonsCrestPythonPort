@@ -64,9 +64,10 @@ A take nova não foi necessária: `save0` (área 2) + input sintético via
   do `$2C` é 255.
 
 O port já usa a geometria (`dcpy/hitboxes.py`, `assets/generated/hitboxes.json`,
-`tools/dc_extract/extract_hitboxes.py`) e tem o checker
-`tools/check_hit_geometry.py`. A row de dano do ROM ainda não substituiu a
-tabela de dano do port; ver o que falta em `docs/COMBAT_HIT.md` §3.
+`tools/dc_extract/extract_hitboxes.py`) e os dez bytes da row de dano para
+inimigos nativos (as colunas de `dcpy/bosses.py`, 0=imune), com o checker
+`tools/check_hit_geometry.py`. Os bosses continuam com a tabela do
+`boss_hp.txt`; ver `docs/COMBAT_HIT.md` §3.
 
 ## Ferramenta desta sessão
 

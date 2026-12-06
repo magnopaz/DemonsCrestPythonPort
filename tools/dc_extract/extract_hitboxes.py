@@ -7,7 +7,9 @@ damageable species sets three fields on its own slot:
     +$28  16-bit pointer to a record in bank $81:
           word 0 = half width, word 1 = half height (pixels)
     +$2E  16-bit pointer to an 8-bit damage row in bank $81; the row is
-          indexed by the attacker's +$36 (Fire = 0, ...)
+          indexed by the attacker's +$36 (Fire = 0, ...).  The first ten
+          bytes are the same columns as the boss damage table and are
+          embedded in hitboxes.json as `damage`.
     +$36  hit points (0x00..0x7F; a negative byte like 0xFF means "not a
           damage target")
 
@@ -165,6 +167,11 @@ def main() -> int:
             data["probe_record"] = f"81:{p2a:04x}"
         if row_ok:
             data["damage_row"] = f"81:{row:04x}"
+            # The first ten bytes are the same ten columns as the boss
+            # damage table (Fire, Buster, Claw, Demon Fire, Earth ground,
+            # Earth air, Aerial, Tidal, Legendary, Ultimate).  Embed the
+            # values so the runtime does not need the ROM to read a row.
+            data["damage"] = list(rom.bytes(BANK_RECORD, row, 10))
         if has_hp:
             data["hp"] = fields[0x36]
         species[f"{sp:02x}"] = data

@@ -133,11 +133,15 @@ válida e 134 entradas com row/HP; o ogro `$63` fica sem caixa mas com a row
 4. **Bosses**: as caixas do port (Somulo 40x46, restantes 20x24, olhos 8x8)
    continuam as antigas; `hitboxes.json` já traz `$A5` 8x18, `$6B` 12x16,
    `$6C` 6x6, `$BC` 6x6/16x40, mas só depois de verificar a origem de cada um.
-5. **Dano**: o port mantém a tabela de dano por forma (`dcpy/bosses.py`) e o
-   dano do projétil para inimigos. A row de bytes do ROM
-   (`+$2E` + atacante `$36`) já está extraída para as espécies validadas
-   (`hitboxes.json`); ligá-la é o passo seguinte, com um checker que compare
-   o HP do slot com o trace.
+5. **Dano**: os inimigos nativos já usam a row de bytes do ROM
+   (`+$2E` + atacante `$36`) com as dez colunas do `dcpy/bosses.py`; a linha
+   autoral (`forms_damage`) continua a ganhar. `0` na coluna = imune (o tiro
+   é consumido mas não há dano nem clarão). **Falta**: os bosses continuam a
+   usar a tabela do `boss_hp.txt` (que já coincide com as rows medidas para
+   `$A5`/`$BC`) e a urna mantém o caminho de quebra próprio (a row dela é toda
+   1, por isso não muda nada). O HP nativo (`+$36`) ainda não substituiu o HP
+   do `_spawn_enemy`; a comparação por espécie fica para quando as origens
+   dos bosses forem verificadas.
 
 ## 4. Ferramenta
 
@@ -233,13 +237,22 @@ O que mudou no port:
   inimigos em vez do quadrado fixo ±12. Um tiro a dy=18 agora acerta o ghoul
   (4+15=19); antes precisava de dy≤12.
 - `tools/dc_extract/extract_hitboxes.py`: lê a tabela de inits `$82:8300`,
-  segue os stubs `JSL`, extrai `+$28/+$2A/+$2E/+$36` e valida os registos;
-  escreve `assets/generated/hitboxes.json` (93 espécies com caixa; o resto
-fica como row/HP quando valida; `build_assets.sh`
-  chama-o no passo 1b).
+  segue os stubs `JSL`, extrai `+$28/+$2A/+$2E/+$36`, valida os registos e
+  grava também os **dez bytes da row de dano** e o HP; escreve
+  `assets/generated/hitboxes.json` (93 espécies com caixa, 134 entradas,
+  65 rows; `build_assets.sh` chama-o no passo 1b).
+- `dcpy/hitboxes.py`: além da caixa, `damage_row()`/`damage(species, column)`
+  e `hp(species)`; as colunas são as dez de `dcpy/bosses.py`.
+- `dcpy/object.py::objects_check_projectiles`: usa a row do ROM para
+  inimigos nativos, mapeando a forma do jogador com `BossDamage.for_form`
+  (base=Fire, Earth=Earth, Air=Aerial, Water=Tidal, Time=Legendary,
+  Ultimate=Ultimate). Uma coluna 0 é imune: o tiro é consumido, mas não há
+  dano nem clarão. A linha autoral continua a ganhar.
 - `tools/check_hit_geometry.py` (na regressão): teste unitário da caixa
-  (dy=18 acerta, dy=19 não, dx=12 não) e corrida real na área 2 que confirma o
-  spawn a -8 e o dano na sentinela flutuante.
+  (dy=18 acerta, dy=19 não, dx=12 não), das rows (ghoul base/Time/Ultimate
+  = 1/2/1; `$1D` Fire=0 imune) e do kill de dois tiros do ghoul e do ogro,
+  mais uma corrida real na área 2 que confirma o spawn a -8 e o dano na
+  sentinela flutuante.
 
 O `save0` desta sessão é a área 2 com o jogador em (63.7, 428.1), meio do salto
 (estado 2), não um menu: a leitura antiga "state 2 (menus)" não se aplica ao
