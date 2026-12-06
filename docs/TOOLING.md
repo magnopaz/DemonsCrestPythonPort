@@ -411,3 +411,13 @@ harness `save_state` command writes a different (minimal) format that
 prints the area and player at the stop frame, so a take can be mapped by trying
 a few frames. See `docs/AUDIO_PLAN.md` for the nine tracks captured this way
 and the rooms that still need a take.
+
+## Raw input logs and replay
+
+`tools/oracle/normalize_input_log.py <take>` reads the recorder's
+`input_log.jsonl` (old or new format) and writes a compact
+`{"frame":<guest>,"inputs":u,"active":a}` JSONL. The replay keys samples on the
+guest frame; the old recorder's `frame` was a presentation sequence and is
+ignored. This is the safe path against an oracle binary built before the
+2026-12-06 fix; the fixed binary accepts the raw log directly and holds the
+last sample at or before each guest frame. See `docs/TAKES.md` §8.

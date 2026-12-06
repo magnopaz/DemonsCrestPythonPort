@@ -343,3 +343,37 @@ cima do monte de crânios à direita — o que bate com o registo do ROM `$86` e
 
 
 
+
+## 8. O formato do input log e o bug do replay (2026-12-06)
+
+O gravador antigo escrevia:
+
+```json
+{"frame":0,"gframe":1,"inputs":0}
+```
+
+- `frame` era a **sequência de apresentação** (0,1,2,…), não o frame do guest;
+- faltava `active`;
+- o `replay_input` exigia `frame/inputs/active` e usava `frame`, por isso um
+  log cru carregava **0 samples** ou aplicava os inputs no frame errado. Daí
+  vários replays parecerem o jogador parado em menus.
+
+`tools/oracle/trace_stage.py`, `scan_take.py` e `replay_capture.py` já
+convertiam (`frame` = `gframe`, `active` = 1/3), mas a ferramenta de gravação
+produzia logs que o próprio replay não consumia. Corrigido no recomp:
+
+- `host_main.c` grava `frame = gframe = snes_frame_counter` e `active = 3`;
+- `debug_server.c` aceita o formato antigo (`frame,gframe,inputs`), o novo
+  (`frame,gframe,inputs,active`) e o compacto (`frame,inputs,active`),
+  **prefere `gframe`** e aplica o último sample com `frame <= guest frame`
+  (hold), em vez de exigir match exacto — um replay que visita frames
+  intermédios já não perde a pressão.
+
+**Verificação (log cru, sem conversão):** `rec_stage1_trace` carrega 20 667
+samples e o jogador move-se `x 55 → 89 → 254 → 753` com `ctrl 0x080/0x082`;
+`rec_kill_enemies` carrega 14 999. O `normalize_input_log.py` fica como via
+segura para um oracle antigo.
+
+**Nota sobre o `rec_kill_enemies`:** em g10 000 a take está mesmo na galeria
+(`$008D=166`, área 83) e o jogador em (128,128); isso é o estado real do menu,
+não um erro do replay. A take do estágio 1 é a prova de movimento real.

@@ -1229,3 +1229,29 @@ escrevem a task do jogador (`$1034/$103D/$104C/$104E/$1056`) e as tabelas
 internas, tal como o `$2C` que dispara o hit pass com `y+0x10`. O censo dos
 "estados" conta a tabela externa, não as sub-máquinas; planear cada um com a
 take e não pela contagem.
+
+
+## Recorder/replay: frame vs gframe e o `active` (2026-12-06)
+
+O utilizador reportou que as takes pareciam ter o jogador parado. A causa
+estava no contrato do gravador: `input_log.jsonl` escrevia
+`{"frame":<sequência>,"gframe":<guest>,"inputs":u}` **sem `active`**; o parser
+do `replay_input` exigia `frame/inputs/active` e usava `frame`. Um log cru
+carregava 0 samples (ou ficava no frame errado), e o jogo parecia em menus.
+Os tools do port já convertiam, mas a ferramenta de gravação estava a produzir
+logs que ela própria não consumia.
+
+Corrigido no recomp (snesrecomp submodule):
+
+- `host_main.c`: grava `frame = gframe = snes_frame_counter`, `active = 3`.
+- `debug_server.c`: aceita antigo/novo/compacto, prefere `gframe`, e o replay
+  faz **hold** do último sample com `frame <= guest` em vez de match exacto.
+- Rebuild: `cmake --build build-trace -j4` (foi preciso reconfigurar com
+  `-DPython3_EXECUTABLE=/usr/bin/python3`; o cache tinha um venv inexistente).
+
+Verificação com o **log cru** (sem `trace_stage`): `rec_stage1_trace` carrega
+20 667 samples e o jogador move-se x 55→89→254→753 (`ctrl 0x080/0x082`);
+`rec_kill_enemies` carrega 14 999. Em g10 000 esta take está mesmo na galeria
+(`$008D=166`, área 83), o que é o estado real do menu; o estágio 1 prova o
+movimento. `tools/oracle/normalize_input_log.py` é o fallback para um oracle
+antigo.
