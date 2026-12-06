@@ -371,6 +371,14 @@ Nada disto bloqueia; está aqui para não se perder.
   continua e o falso positivo desapareceu. O teste passou a provar um hit real
   no inimigo flutuante da área 2 (ledge em x=1000); corrigir o hitbox dos
   inimigos é Passo 2 — precisa da convenção do ROM, não de um offset adivinhado.
+  **Actualização (2026-11-21):** a convenção está localizada — o teste é
+  `$82:880F`, chamado pelo alvo, e a caixa é a soma das metades do atacante e
+  do alvo (`|dx| < a.w + t.w`, `|dy| < a.h + t.h`); o dano vem de uma tabela
+  por alvo em `+$2E`, indexada por `atacante.$36`, e o clarão `$41` nasce no
+  acerto. O que falta é o banco onde vivem os registos `+$28` (nem `$7E` nem
+  `$7F` batem). Ver `docs/COMBAT_HIT.md`; o próximo passo é um breakpoint em
+  `$82:8877` num frame de acerto ou uma take controlada (área 2, inimigo no
+  chão, um tiro de cada tipo).
 
 ---
 
