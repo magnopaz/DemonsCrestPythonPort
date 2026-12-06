@@ -184,6 +184,22 @@ reference frame before touching the room data; the area-2 investigation showed
 that the extracted BG1 tilemap itself was wrong (~47% tile agreement), so an
 atlas rebake alone cannot fix that room.
 
+## Recording a take
+
+`tools/record_take.sh` starts the game with autostart recording (no env
+wrangling). Input-only by default; `--frames` also dumps one BMP per frame.
+Alt+R (or closing the window) ends the take. On exit the script prints the
+take path and sample count, normalizes to `replay.jsonl` and prints the
+`trace_stage replay` command.
+
+```
+tools/record_take.sh --name stage1_trace
+tools/record_take.sh --name boss_test -- --script scripts/routes/gameplay.script
+```
+
+See `tools/record_take.sh --help` for `--record-dir`, `--exe`, `--rom`,
+`--run-dir` and `--no-normalize`.
+
 ## Replaying a recomp recording
 
 `tools/oracle/replay_capture.py` converts a recorder `input_log.jsonl` into the

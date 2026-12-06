@@ -1255,3 +1255,22 @@ Verificação com o **log cru** (sem `trace_stage`): `rec_stage1_trace` carrega
 (`$008D=166`, área 83), o que é o estado real do menu; o estágio 1 prova o
 movimento. `tools/oracle/normalize_input_log.py` é o fallback para um oracle
 antigo.
+
+
+## Gravar takes: tools/record_take.sh (2026-12-06)
+
+`tools/record_take.sh --name stage1_trace` arranca o `build-trace` com
+`SNESREC_AUTORECORD=1`; por omissão é input-only (`input_log.jsonl`), e
+`--frames` também grava BMPs. `Alt+R` ou fechar a janela termina a take. No fim
+o script imprime a pasta e o número de samples, normaliza para `replay.jsonl`
+e mostra o comando `trace_stage replay`.
+
+- defaults: `RECOMP_DIR=../DemonsCrestSNESRecomp`, ROM
+  `../roms/Demon's Crest (USA).sfc`, takes em `build-trace/captures/NAME/`;
+- opções: `--record-dir`, `--exe`, `--rom`, `--run-dir`, `--frames`,
+  `--no-normalize`; argumentos depois de `--` vão para o jogo;
+- smoke test headless (SDL dummy, 3891 frames): log novo com
+  `frame=gframe` e `active=3`, normalização OK.
+
+`docs/TAKES.md` (§1 e secção de gravação) e `docs/TOOLING.md` apontam para o
+script.

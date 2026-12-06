@@ -3,19 +3,39 @@
 *Escrito a 2026-11-03, a partir da take
 `captures/rec_stage2_trace/stage_II_ruined-city-dark-avenue`.*
 
+## Gravar uma take
+
+`tools/record_take.sh` arranca o jogo já a gravar, sem exportar variáveis à mão:
+
+```bash
+tools/record_take.sh --name stage1_trace
+```
+
+- por omissão grava só o input (`input_log.jsonl`); `--frames` também escreve
+  um BMP por frame;
+- `Alt+R` (ou fechar a janela) termina a take;
+- no fim imprime a pasta, o número de samples, normaliza para `replay.jsonl` e
+  mostra o comando `trace_stage replay`.
+
+O destino é
+`$RECOMP_DIR/build-trace/captures/NAME/rec_<data>_<hora>`; sem `--name` fica
+`captures/rec_<...>`. `tools/record_take.sh --help` lista as opções.
+
 ## 1. O que é uma take
 
 O gravador do recomp escreve, com `SNESREC_AUTORECORD=1` (ou Alt+R), uma pasta:
 
 ```
 <take>/
-    input_log.jsonl     {"frame":N,"gframe":M,"inputs":mask} por frame
+    input_log.jsonl     {"frame":N,"gframe":N,"inputs":mask,"active":3} por frame
     frames/             BMPs por frame — vazio quando SNESREC_INPUT_ONLY=1
 ```
 
-`frame` é o índice do input; `gframe` é o frame do guest. Numa take desde o
-boot, `gframe = frame + 1`. **`frames/` vazio não é take inválida**: o log chega
-para regenerar qualquer frame por replay.
+`frame` e `gframe` são o frame do guest (corrigido a 2026-12-06); `active=3`
+mantém os dois pads activos no replay. Takes antigas têm `frame` como sequência
+de apresentação e não têm `active`: o parser prefere `gframe` e o
+`normalize_input_log.py` converte-as. **`frames/` vazio não é take inválida**: o
+log chega para regenerar qualquer frame por replay.
 
 Máscara do pad (tabela do próprio debug server, `k_controller_names` em
 `snesrecomp/runner/src/debug_server.c`):
