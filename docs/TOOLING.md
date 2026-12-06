@@ -384,3 +384,11 @@ on the first capture and dumps the target slot; the tool decodes the record
 pointers with the local ROM. This is how the `$81` bank was found on
 2026-12-05. The trace build and the save are required; no display is needed
 (SDL dummy).
+
+`--inject 0x63` writes a minimal species record into object slot 0 (the same
+bit-0 init trigger as `capture_species.py`), `--inject-dx/-dy` place it
+relative to the player, and `--watch-offsets` (default slot 0's
+`+$28/+$2A/+$2E/+$36` and state) captures the slot fields at the hit. This is
+how the ogre's damage row (`$81:DC08`) and HP (2) were measured without a
+take; see `COMBAT_HIT.md` §3 for the one-byte pointer anomaly that keeps the
+port on its 12x12 fallback for that species.

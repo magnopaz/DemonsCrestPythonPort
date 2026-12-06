@@ -120,10 +120,14 @@ caixa + row), `assets/generated/hitboxes.json` (93 espécies) e
    `o.y` é a origem do spawn; para as espécies cujo handler move a origem
    (ogre em salto, peças do Belth) a caixa só pode ser ligada depois de a
    origem do port ser comparada com a do oracle.
-3. **Ogre `$63`**: o `+$28=$DC42` do init não valida como caixa e o `+$2A`
-   (`$DC3E`) parece a sonda sólida (9x13). Medir o slot vivo de um ogre num
-   frame de acerto (área 10, take do estágio III) para saber se o `+$28` muda
-   com o estado. Até lá o port usa 12x12 para ele.
+3. **Ogre `$63`**: o init escreve `+$28=$DC42`, e um ogre injectado na área 2
+   (`--inject 0x63`) e atingido por um tiro mostra o bloco `$88A3` com
+   `Y=$DC41` (raw `0,1786`, **não é caixa**) enquanto o slot `+$28` no mesmo
+   frame lê `$DC42` e **nunca** passa por `$DC41` (amostrado a cada frame). O
+   dano lê a row `$81:DC08` (índice 0 = 1) e o HP cai 2→1. O desvio é portanto
+   do valor de `Y` no block watch ou do caminho interpretado do `LDY $28`, não
+   um registo por estado; até ser explicado, o port mantém 12x12 para o ogre.
+   O ogre *é* atingível a tiro e morre em dois tiros (HP 2, row Fire=1).
 4. **Bosses**: as caixas do port (Somulo 40x46, restantes 20x24, olhos 8x8)
    continuam as antigas; `hitboxes.json` já traz `$A5` 8x18, `$6B` 12x16,
    `$6C` 6x6, `$BC` 6x6/16x40, mas só depois de verificar a origem de cada um.

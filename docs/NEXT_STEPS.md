@@ -368,9 +368,11 @@ Nada disto bloqueia; está aqui para não se perder.
   a usar os registos (`dcpy/hitboxes.py`, `hitboxes.json` com 93 espécies) e
   o spawn do tiro foi corrigido para `x±18, y−8` (medido). O ghoul `$67`
   (8x15) já acerta a dy=18; o checker `tools/check_hit_geometry.py` está na
-  regressão. **Falta**: o registo do ogre `$63` não valida no init (medir o
-  slot vivo na área 10), as caixas dos bosses/urnas continuam as do port, e a
-  row de dano do ROM ainda não substituiu `dcpy/bosses.py`.
+  regressão. **Falta**: o ogre `$63` foi medido vivo a 2026-12-06
+  (`--inject 0x63`; tiro acerta, row `$81:DC08`, HP 2→1), mas o `Y` do bloco
+  `$88A3` é `$DC41` enquanto o slot `+$28` lê `$DC42` — anomalia de 1 byte por
+  explicar, o port mantém 12x12; as caixas dos bosses/urnas continuam as do
+  port, e a row de dano do ROM ainda não substituiu `dcpy/bosses.py`.
 
 ---
 

@@ -1093,3 +1093,31 @@ incluindo `hit geometry` e o demo 7 com o spawn medido. O demo 7 foi ajustado
 (primeiro tiro agora nasce em `(384,152)` e morre no pilar em x=384) e o
 `docs/PARITY.md`/README registam a divergência intencional face ao C congelado
 (10/18), que não foi editado.
+
+
+## Ogro `$63`: dano medido por injecção; anomalia de 1 byte no `+$28` (2026-12-06)
+
+A rota "injectar espécie + disparar" ficou no `probe_hit_geometry.py`
+(`--inject 0x63 --inject-dx 64 --hold right+y`). Um ogro injectado no slot 0 da
+área 2 em (127.7, 428.2) leva um tiro a dy=8:
+
+- `$82:88A3`: atacante `$D614` (fireball 4x4), alvo `Y=$DC41` (raw **0,1786 —
+  não é caixa**), `D=$1080`, `DB=$81`;
+- `$82:88DA`/`$8901`: a row do alvo é `$81:DC08`; índice 0 = **1** de dano;
+  HP do ogro cai **2→1** (segundo tiro mata);
+- no mesmo frame o slot 0 `+$28` (0x10A8) lê **`$DC42`**, e uma amostragem a
+  cada frame mostra que **nunca** passa por `$DC41`; o init (`$83:9F70`)
+  também escreve `$DC42`. O desvio de 1 byte está no `Y` do block watch (ou no
+  caminho interpretado do `LDY $28`), não no registo do objecto; `$DC41` não
+  valida como caixa em nenhum banco. O `+$2A=$DC3E` é `[9,13]` (sonda), não a
+  caixa.
+
+Não se ligou o ogro à tabela do port (continua 12x12) até a origem do desvio
+ser explicada. O teste acima mostra que a row de dano do ROM já é legível e
+que o dano do port (1, HP 2) coincide para esta espécie.
+
+**Próximo**: ler o operando do `LDY $28` num frame de acerto com o disasm do
+recomp (ou comparar com um bloco `$8875`), para decidir se `$DC41` é artefacto
+do block watch/recomp ou um registo real; depois ligar as caixas dos bosses
+(`hitboxes.json` já tem `$A5` 8x18, `$6B` 12x16, `$6C` 6x6, `$BC` 6x6/16x40)
+e a row de dano.

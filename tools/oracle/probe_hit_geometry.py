@@ -23,10 +23,17 @@ Usage:
   # hold a single button mask and watch
   python3 tools/oracle/probe_hit_geometry.py --save ... --hold right+y --frames 600
 
+  # inject a species 64 px right of the player and shoot it (no take needed)
+  python3 tools/oracle/probe_hit_geometry.py \
+      --save ../DemonsCrestSNESRecomp/build/saves/save0.sav \
+      --inject 0x63 --hold right+y --frames 120
+
 The plan segments are `<frames>:<controller>`; the controller names are the
 debug server's (`right+b`, `left+a`, `none`, ...).  `--stop-on-hit` (default)
 freezes as soon as any watched block fires, then dumps the live slots so the
-target's +$2E/+$36 can be read at the hit rather than later.
+target's +$2E/+$36 can be read at the hit rather than later.  `--watch-offsets`
+defaults to slot 0's `+$28/+$2A/+$2E/+$36` and state; that is the slot the
+injector uses, and the values are captured at the hit block itself.
 """
 
 from __future__ import annotations
@@ -71,15 +78,22 @@ class RecordReader:
     def __init__(self, rom: Path):
         self.data = rom.read_bytes()
 
-    def record(self, bank: int, addr: int) -> tuple[int, int] | None:
-        """Bank-$81 box records are two 16-bit words; other banks read as code."""
+    def words(self, bank: int, addr: int) -> tuple[int, int] | None:
+        """The first two 16-bit words at a bank-$81 pointer, raw."""
         if bank != 0x81 or not 0x8000 <= addr < 0x10000:
             return None
         off = rom_offset(bank, addr)
-        w0 = int.from_bytes(self.data[off:off + 2], "little")
-        w1 = int.from_bytes(self.data[off + 2:off + 4], "little")
-        if 1 <= w0 <= 64 and 1 <= w1 <= 64:
-            return w0, w1
+        return (int.from_bytes(self.data[off:off + 2], "little"),
+                int.from_bytes(self.data[off + 2:off + 4], "little"))
+
+    def record(self, bank: int, addr: int) -> tuple[int, int] | None:
+        """The pointer as a [half_w, half_h] box, or None when it does not
+        look like one (the hit probe still prints the raw words)."""
+        pair = self.words(bank, addr)
+        if pair is None:
+            return None
+        if 1 <= pair[0] <= 64 and 1 <= pair[1] <= 64:
+            return pair
         return None
 
     def row(self, bank: int, addr: int) -> bytes | None:
@@ -111,6 +125,28 @@ def slot_fields(raw: bytes) -> dict:
     }
 
 
+def _fx(value: float) -> bytes:
+    n = int(round(value * 256.0)) & 0xFFFFFF
+    return bytes([n & 0xFF, (n >> 8) & 0xFF, (n >> 16) & 0xFF])
+
+
+def inject_record(c, species: int, x: float, y: float, flags: int) -> None:
+    """Write a minimal record into slot 0; bit 0 makes the guest run its init.
+
+    Same mechanism as ``capture_species.py``: useful for species whose ROM
+    init is easy to reach but whose normal spawn is far from a save.
+    """
+    rec = bytearray(0x50)
+    rec[0x00] = (flags & 0xFF) | 0x01
+    rec[0x02] = species & 0xFF
+    rec[0x0A] = 0x30
+    rec[0x26] = 0x40
+    rec[0x30:0x33] = _fx(x)
+    rec[0x33:0x36] = _fx(y)
+    rec[0x37] = 0x1F
+    c.cmd(f"write_ram 1080 {rec.hex()}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -122,6 +158,22 @@ def main() -> int:
     ap.add_argument("--frames", type=int, default=300,
                     help="frames to run with --hold")
     ap.add_argument("--warmup", type=int, default=20)
+    ap.add_argument("--inject", default="",
+                    help="species id to inject into slot 0 (hex or decimal)")
+    ap.add_argument("--inject-flags", default="0x80",
+                    help="flags byte for the injected record (default 0x80)")
+    ap.add_argument("--inject-dx", type=float, default=64.0,
+                    help="inject this many pixels right of the player")
+    ap.add_argument("--inject-dy", type=float, default=0.0,
+                    help="inject this many pixels above the player (negative "
+                         "is below)")
+    ap.add_argument("--settle", type=int, default=20,
+                    help="frames to let the injected init run")
+    ap.add_argument("--watch-offsets", default="10a8,10a9,10aa,10ab,10ae,"
+                    "10af,10b6,1085",
+                    help="comma-separated WRAM offsets captured at every "
+                         "watched block (default: slot 0 +$28/+$2A/+$2E/+$36"
+                         " and state)")
     ap.add_argument("--stop-on-hit", action=argparse.BooleanOptionalAction,
                     default=True)
     ap.add_argument("--rom", default="")
@@ -145,10 +197,27 @@ def main() -> int:
         c = T.connect(args.port)
         start = c.frame()
         T.run_to_patient(c, start + args.warmup, timeout=args.timeout)
+        if args.inject:
+            species = int(str(args.inject), 0)
+            flags = int(str(args.inject_flags), 0)
+            raw = c.read(0x1030, 6)
+            px = (raw[0] | raw[1] << 8 | raw[2] << 16) / 256.0
+            py = (raw[3] | raw[4] << 8 | raw[5] << 16) / 256.0
+            inject_record(c, species, px + args.inject_dx,
+                          py + args.inject_dy, flags)
+            T.run_to_patient(c, c.frame() + args.settle, timeout=args.timeout)
+            print(f"injected ${species:02x} at "
+                  f"({px + args.inject_dx:.1f}, {py + args.inject_dy:.1f})",
+                  flush=True)
+            print("  slot 0:", json.dumps(slot_fields(c.read(0x1080, 0x50))),
+                  flush=True)
+        offsets = ",".join(o.strip() for o in args.watch_offsets.split(",")
+                           if o.strip())
         for pc in WATCHES:
-            c.cmd(f"block_watch_arm {pc:x} 0 120")
+            c.cmd(f"block_watch_arm {pc:x} {offsets} 120")
         print(f"start {start} (arms: "
-              f"{', '.join(f'{pc:06x}' for pc in WATCHES)})", flush=True)
+              f"{', '.join(f'{pc:06x}' for pc in WATCHES)}; "
+              f"offsets: {offsets})", flush=True)
 
         segments = ([(args.frames, args.hold)] if args.hold
                     else parse_plan(args.plan))
@@ -196,11 +265,14 @@ def main() -> int:
             db = int(e["DB"], 16)
             d = int(e["D"], 16)
             print(f"{pc} f={e['frame']} A={e['A']} X=${x:04x} Y=${y:04x} "
-                  f"D=${d:04x} DB=${db:02x} PB={e['PB']}")
+                  f"D=${d:04x} DB=${db:02x} PB={e['PB']} vals={e.get('vals')}")
             for label, ptr in (("X", x), ("Y", y)):
+                pair = reader.words(db, ptr)
                 box = reader.record(db, ptr)
-                if box is not None:
-                    print(f"   {label} record ${ptr:04x}: half={box[0]}x{box[1]}")
+                if pair is not None:
+                    tag = "valid" if box else "NOT a box"
+                    print(f"   {label} ${ptr:04x}: raw={pair[0]},{pair[1]} "
+                          f"({tag})")
             if pc not in ("0x8288da", "0x828901") or (db, d) in seen:
                 continue
             seen.add((db, d))
