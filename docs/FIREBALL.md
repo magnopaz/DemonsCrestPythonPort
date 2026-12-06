@@ -42,6 +42,32 @@ encarado, um tiro de cada tipo, 2-3 s cada. O `--objects` vê o fireball
 nascer/voar/morrer no pool; o frame do impacto + posição do inimigo dá
 a caixa de acerto autêntica. Receita completa no SESSION_HANDOFF.md.
 
+## Fechado a 2026-12-05: o tiro é o objecto `$40` e o acerto é a soma das metades
+
+A take nova não foi necessária: `save0` (área 2) + input sintético via
+`set_controller` pôs o jogador à frente das colunas `$2C` e um
+`block_watch_arm` no alvo capturou o acerto (detalhe em
+`docs/COMBAT_HIT.md` §2/§7).
+
+- O tiro é o objecto do pool **espécie `$40`, slot 0**; o segundo `$40` que
+  nasce ao lado é a partícula da trilha (fica estático e morre logo). O
+  primeiro move-se a **3 px/frame** (`0x0300`), como o port.
+- **Spawn medido**: `(player.x ± 18, player.y - 8)` (dois disparos:
+  +17.9/−8.3 e +18.7/−8.4). O port usava 10/−18; corrigido em
+  `dcpy/projectile.py`. O offset X grande é a boca do sprite, não o centro.
+- O hitbox do tiro é o registo `$81:D614` = **4x4** (meias-metades); o alvo
+  contribui com o registo `$81:+$28` (ex.: ghoul `$67` = 8x15, coluna `$2C`
+  = 8x24). O teste é `|dx| < 4+alvo.half_w` e `|dy| < 4+alvo.half_h`.
+- O dano é uma row de **bytes** no banco `$81` em `alvo.$2E`, indexada por
+  `atacante.$36` (fireball = 0); HP do alvo em `$36`, e `0xFF` = invulnerável.
+  Foi por isso que a take antiga das colunas `$2C` não mostrava clarão: o HP
+  do `$2C` é 255.
+
+O port já usa a geometria (`dcpy/hitboxes.py`, `assets/generated/hitboxes.json`,
+`tools/dc_extract/extract_hitboxes.py`) e tem o checker
+`tools/check_hit_geometry.py`. A row de dano do ROM ainda não substituiu a
+tabela de dano do port; ver o que falta em `docs/COMBAT_HIT.md` §3.
+
 ## Ferramenta desta sessão
 
 `tools/oracle/find_projectiles.py` — diferencial WRAM entre janela com

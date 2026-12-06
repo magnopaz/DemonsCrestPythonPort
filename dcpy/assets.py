@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import os
 
-from . import enemy_defs, rl
+from . import enemy_defs, hitboxes, rl
 from .anim import (PlayerAnim, ProjectileAnim, anim_load, anim_load_forms,
                    projectile_anim_load)
 from .consts import DC_CAMPAIGN_AREAS
@@ -548,6 +548,7 @@ def assets_load(assets: Assets, directory: str) -> bool:
     authored_dir = os.environ.get("DC_AUTHORED_DIR") or os.path.join(
         os.path.dirname(os.path.abspath(directory)), "authored")
     enemy_defs.load(authored_dir)
+    hitboxes.load(directory)
     assets.ready = True
     return True
 

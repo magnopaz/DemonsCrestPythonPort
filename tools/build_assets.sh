@@ -52,6 +52,11 @@ echo "== 1/6 rooms, atlases, campaign =="
 "$PY" tools/dc_extract/extract.py --rom "$ROM" --dump "$DUMP" --prefix "$PREFIX" \
     --area 1 --screens 9,10 --full-room --out "$OUT"
 
+# Hit records live in ROM bank $81 and are read from the species init code;
+# they are not part of the room extraction.  docs/COMBAT_HIT.md.
+echo "== 1b/6 per-species hitbox records (bank \$81) =="
+"$PY" tools/dc_extract/extract_hitboxes.py --rom "$ROM" --out "$OUT"
+
 echo "== 2/6 player / fireball / HUD animations =="
 if [ -d "$ROOT/captures/anim" ]; then
   "$PY" tools/dc_extract/extract_anim.py --dump "$ROOT/captures/anim" --out "$OUT" --clean

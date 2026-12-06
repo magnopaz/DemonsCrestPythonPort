@@ -182,9 +182,14 @@ objectos chegam ao room JSON" é afirmado por `tools/check_objects.py`.
 - **Inimigos comuns**: HP vem de `enemy_defs.status(species).hp`
   (`assets/authored/enemies.json`, escrito pelo Enemy Editor) com fallback
   para 1; o dano de contacto de `enemy_defs.status().contact_damage`.
-- **Caixas de hit**: `objects_check_projectiles` (`object.py`) — urna, ghoul,
-  boss (40×46 para o Somulo, 20×24 o resto), os olhos do poço (8×8). O dano
-  por forma aplica-se a tudo o que tem linha em `bosses.py`.
+- **Caixas de hit**: `objects_check_projectiles` (`object.py`) usa a
+  convenção do ROM (`docs/COMBAT_HIT.md`): a soma das metades do atacante e do
+  alvo. O tiro é 4×4 (`$81:D614`); as espécies vêm de
+  `assets/generated/hitboxes.json` via `dcpy/hitboxes.py` (ex.: ghoul `$67`
+  8×15) e caem para 12×12 quando não medidas. Isto só vale para inimigos;
+  urna (`$57`), boss (40×46 Somulo, 20×24 o resto) e olhos do poço (8×8)
+  mantêm os números antigos até a origem/registo ser verificado. O dano por
+  forma aplica-se a tudo o que tem linha em `bosses.py`.
 - **Poço de Ovununu (área 8)**: só os 10 satélites `$6C` têm HP (3); o corpo
   `$6B` não é alvo de dano e a luta fecha quando os dez morrem — ver
   `docs/PIT_BOSS.md` §7.14 antes de mexer.

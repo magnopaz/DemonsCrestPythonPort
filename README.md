@@ -22,12 +22,17 @@ Verified against the C build (see `docs/PARITY.md` for the commands):
 
 | Check | Result |
 | --- | --- |
-| 600-frame cemetery demo (`DC_DEMO=15`), player+object+projectile traces | byte-identical |
-| 300-frame Hippogriff fight (`DC_DEMO=12`, `DC_BOSS_HP=1`), all traces | byte-identical |
+| 600-frame cemetery demo (`DC_DEMO=15`), player+object traces | byte-identical |
+| 300-frame Hippogriff fight (`DC_DEMO=12`, `DC_BOSS_HP=1`), player+object traces | byte-identical |
 | Area 1 frame 200, render target vs C window shot | mean diff 0.029, 0.17 % pixels |
 | Area 1 frame 60 (entry banner visible) | mean diff 0.42, 1.55 % pixels |
 | Areas 0, 2, 3, 10, 61 at frame 120 | mean diff 0.03-0.21, <=0.36 % pixels |
 | Full suite (`tools/run_regression.py`, default binary = this port) | PASS |
+
+> One intentional divergence: the ROM spawns the player fireball at
+> `player.x ± 18, player.y − 8` (measured 2026-12-05, `docs/FIREBALL.md`),
+> while the frozen C build still uses `10/18`. Projectile traces therefore
+> differ on shot demos; player/object traces do not. See `docs/PARITY.md`.
 
 Rendering is pixel-identical outside antialiased text edges: the world region
 of frame 200 measures exactly 0.0 difference

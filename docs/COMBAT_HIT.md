@@ -82,25 +82,56 @@ bytes apontados. Amostras em g8601/g9201/g10001/g11001 e g9301.
 - A espécie **`$41`** aparece no pool em g8601 e g9201 — é o clarão do
   impacto previsto pelo ramo `$892D`.
 
-**O banco dos registos continua por fechar.** Os ponteiros lidos do registo
-(`$D614`, `$DEE2`, `$DF29`, …) **não** batem com `$7E` (lá está o buffer de
-tilemap, palavras `15 xx`) nem com `$7F` (zeros nas mesmas moradas). Também
-não são endereços de código úteis em `$00`/`$83`. Possibilidades: o banco de
-dados (`DB`) durante o `JSL` é outro, ou o campo `+$28` não é o ponteiro que
-o teste usa em todos os estados. O passo decisivo é um **breakpoint em
-`$82:8877`** com leitura de `DB`/`X`/`Y` num frame de acerto — o debug server
-tem `break_add` e o `probe_hit_records.py` já sabe pôr o jogo nesse frame.
+**O banco dos registos está FECHADO (2026-12-05).** O `DB` durante o teste é
+**`$81`**: os ponteiros `+$28` são endereços de **ROM no banco `$81`** (LoROM
+`$81:8000`-`$81:FFFF`), não de WRAM. O probe anterior lia `$7E/$7F` e por isso
+via tilemap/zeros. A prova veio do `block_watch_arm` do debug server no bloco
+`$82:88A3` (caixa passou) com um tiro real na área 2: `DB=$81`, atacante
+`X=$D614`, alvo `Y=$D5A6`.
+
+O registo em `$81:+$28` começa com dois words little-endian:
+
+```
+word 0 = meia-largura   (px)
+word 1 = meia-altura    (px)
+```
+
+O teste é a soma das metades (o código confirma: `SBC $0000,X` / `SBC $0002,X`
+para o atacante e `SBC $0000,Y` / `SBC $0002,Y` para o alvo, seguido de `BPL`).
+Medidos: fireball `$81:D614` = **4x4**; ghoul `$67` `$81:DE87` = **8x15**;
+coluna `$2C` `$81:D5A6` = **8x24**; ogre real ainda por medir (o `+$28=$DC42`
+que o init escreve não valida como caixa — o registo deve mudar com o estado).
+
+O dano sai de uma **row de bytes no banco `$81`**, apontada pelo `+$2E` do
+alvo e indexada pelo `+$36` do atacante (fireball = 0): `alvo.hp -= row[atk.$36]`.
+`+$36` do alvo é o HP (0x00-0x7F); **0xFF/negativo = alvo invulnerável** — é o
+caso das três colunas `$2C` da área 2, que por isso desaparecem sem clarão.
+O clarão `$41` só nasce quando o dano é diferente de zero ($892D), e o
+`$82:880F` devolve carry=1 no acerto.
+
+Ver `tools/dc_extract/extract_hitboxes.py` (lê os inits das espécies e valida
+caixa + row), `assets/generated/hitboxes.json` (93 espécies) e
+`tools/oracle/probe_hit_geometry.py` (replay/save + block watches).
 
 ## 3. O que continua aberto
 
-1. Ler `DB`, `X` e `Y` no breakpoint (frame de acerto medido) para saber
-   onde vivem as metades.
-2. Medir o `y` de origem: a caixa é em torno da origem do objecto, que no
-   port é `o.y`; os anchors de sprite (`species_anim.json`) dizem onde é que
-   o corpo está desenhado em relação a essa origem.
-3. Repetir a verificação no port com um checker: um tiro ao nível do chão
-   num esqueleto da área 2 tem de acertar; a caixa tem de vir da tabela,
-   não de um offset escolhido à mão.
+1. ~~Ler `DB`, `X` e `Y` no breakpoint~~ — feito: ver §2, banco `$81`.
+2. **Origem do `y`**: a caixa é simétrica em torno do `y` do slot. No port o
+   `o.y` é a origem do spawn; para as espécies cujo handler move a origem
+   (ogre em salto, peças do Belth) a caixa só pode ser ligada depois de a
+   origem do port ser comparada com a do oracle.
+3. **Ogre `$63`**: o `+$28=$DC42` do init não valida como caixa e o `+$2A`
+   (`$DC3E`) parece a sonda sólida (9x13). Medir o slot vivo de um ogre num
+   frame de acerto (área 10, take do estágio III) para saber se o `+$28` muda
+   com o estado. Até lá o port usa 12x12 para ele.
+4. **Bosses**: as caixas do port (Somulo 40x46, restantes 20x24, olhos 8x8)
+   continuam as antigas; `hitboxes.json` já traz `$A5` 8x18, `$6B` 12x16,
+   `$6C` 6x6, `$BC` 6x6/16x40, mas só depois de verificar a origem de cada um.
+5. **Dano**: o port mantém a tabela de dano por forma (`dcpy/bosses.py`) e o
+   dano do projétil para inimigos. A row de bytes do ROM
+   (`+$2E` + atacante `$36`) já está extraída para as espécies validadas
+   (`hitboxes.json`); ligá-la é o passo seguinte, com um checker que compare
+   o HP do slot com o trace.
 
 ## 4. Ferramenta
 
@@ -167,3 +198,44 @@ sala a sério:
 Próximo passo: repetir o `drive_save.py` numa sala com um alvo que faça
 clarão (ghoul $67 na área 1, ogre $63 na área 10) e identificar o slot do
 tiro pelo movimento de 3 px/frame. O `save0` só tem $2C, que não serve.
+
+## 7. Port: a convenção ligada (2026-12-05)
+
+A caçada fechou com o `save0` + inputs sintéticos (sem take nova): o jogador
+anda, salta o bloco de 32 px a x≈272 e dispara contra as colunas `$2C` da
+área 2. O `block_watch_arm` no bloco `$8288A3` (caixa) e `$8288DA` (dano)
+capturou **um acerto real**:
+
+```
+f=15300  A=0xffe7  X=0xd614  Y=0xd5a6  D=0x13f0  DB=0x81
+```
+
+- `X=$D614` é o registo do fireball (`$81:D614` = 4x4);
+- `Y=$D5A6` é o registo da coluna `$2C` (`$81:D5A6` = 8x24);
+- `D=$13F0` é o slot do alvo (slot 11) e `DB=$81` resolve a dúvida do banco;
+- os `vals` do bloco `$8288DA` mostraram `+$2E=0` e `+$36=0xFF` no alvo: HP
+  negativo = invulnerável. O caminho de dano (`$8901`) não corre — por isso a
+  coluna desaparece sem o clarão `$41`, como a `docs/FIREBALL.md` já suspeitava.
+
+O que mudou no port:
+
+- `dcpy/projectile.py`: spawn a **x±18 / y-8** (medido em dois disparos:
+  +17.9/-8.3 e +18.7/-8.4), não 10/18. O fireball continua a 3 px/frame.
+- `dcpy/hitboxes.py`: caixa = soma das metades; fireball 4x4, ghoul `$67` 8x15
+  (record `$81:DE87`); cai para 12x12 nas espécies ainda não medidas.
+- `dcpy/object.py::objects_check_projectiles`: usa a caixa da tabela para
+  inimigos em vez do quadrado fixo ±12. Um tiro a dy=18 agora acerta o ghoul
+  (4+15=19); antes precisava de dy≤12.
+- `tools/dc_extract/extract_hitboxes.py`: lê a tabela de inits `$82:8300`,
+  segue os stubs `JSL`, extrai `+$28/+$2A/+$2E/+$36` e valida os registos;
+  escreve `assets/generated/hitboxes.json` (93 espécies; `build_assets.sh`
+  chama-o no passo 1b).
+- `tools/check_hit_geometry.py` (na regressão): teste unitário da caixa
+  (dy=18 acerta, dy=19 não, dx=12 não) e corrida real na área 2 que confirma o
+  spawn a -8 e o dano na sentinela flutuante.
+
+O `save0` desta sessão é a área 2 com o jogador em (63.7, 428.1), meio do salto
+(estado 2), não um menu: a leitura antiga "state 2 (menus)" não se aplica ao
+`save0`. O `$2C` tem HP 0xFF, por isso é o alvo errado para medir dano; serve
+para a geometria. Para a row de dano, o próximo alvo é o ghoul `$67` (HP 2,
+row `$81:DE6C`) ou o ogre `$63` (HP 2, row `$81:DC08`).

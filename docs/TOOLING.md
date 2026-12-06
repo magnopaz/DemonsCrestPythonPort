@@ -363,3 +363,24 @@ Backend tests: `python tools/editor/test_editor.py`; browser self-test:
 For the sprite-sheet extraction playbook (measured bands, column splitting,
 anchors, authored overlays, all sheet/species targets), see
 [SPRITE_SHEET_EXTRACTION.md](SPRITE_SHEET_EXTRACTION.md).
+
+## Hitbox records and the hit-pass probe
+
+`tools/dc_extract/extract_hitboxes.py --rom <rom> --out assets/generated`
+follows the species init table (`$82:8300`, including the `JSL` stubs) and
+extracts the bank-`$81` records the hit pass uses: the two-word box at `+$28`
+(half width/height), the probe record at `+$2A`, the byte damage row at `+$2E`
+and the HP byte at `+$36`. Only records that validate against the ROM are
+written to `hitboxes.json`; the port loads them in `assets.py` and uses them
+in `objects_check_projectiles` (`dcpy/hitboxes.py`). See
+[COMBAT_HIT.md](COMBAT_HIT.md) for the convention and
+`tools/check_hit_geometry.py` for the gate.
+
+`tools/oracle/probe_hit_geometry.py --save <sav> --plan
+"100:right,60:right+b,200:right,100:right+y"` resumes a save, drives the
+controller, and arms block watches at `$82:88A3` (box), `$82:88DA` (damage
+path), `$82:8901` (row read) and `$82:8912` (after HP). `--stop-on-hit` freezes
+on the first capture and dumps the target slot; the tool decodes the record
+pointers with the local ROM. This is how the `$81` bank was found on
+2026-12-05. The trace build and the save are required; no display is needed
+(SDL dummy).

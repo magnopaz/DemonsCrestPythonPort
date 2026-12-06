@@ -9,8 +9,11 @@ from .level import level_break_block_at, level_is_breakable_at, level_is_wall_at
 
 FX_ONE = 256
 PLAYER_FIREBALL_VX_FX = 0x0300
-PLAYER_FIREBALL_X_OFFSET = 10
-PLAYER_FIREBALL_Y_OFFSET = 18
+# Measured from the oracle, 2026-12-05: the trail object spawns 18 px in front
+# of the player and 8 px above the feet (two independent shots: +17.9/-8.3 and
+# +18.7/-8.4).  The old 10/18 came from projectile.c with no ROM anchor.
+PLAYER_FIREBALL_X_OFFSET = 18
+PLAYER_FIREBALL_Y_OFFSET = 8
 
 
 class Projectile:

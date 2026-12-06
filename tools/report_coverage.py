@@ -131,6 +131,14 @@ def main() -> int:
           f"  ({len(rom_species)} species, {areas_with_objects} areas)")
     print(f"species with a handler ..... {handlers}/{len(rom_species)}"
           f"  ({unknown} records drawn as placeholders)")
+    hitbox_doc = {}
+    hitbox_path = args.assets / "hitboxes.json"
+    if hitbox_path.is_file():
+        hitbox_doc = json.loads(hitbox_path.read_text()).get("species") or {}
+    with_box = sum(1 for s in rom_species
+                   if f"{s:02x}" in hitbox_doc or s in (0x40, 0x67))
+    print(f"species with a hitbox ...... {with_box}/{len(rom_species)}"
+          f"  (ROM bank $81 records)")
     print(f"rooms with a BG2 tilemap ... {bg2}/{len(rooms)}")
     print(f"species sprite sheets ...... {len(sheets)}")
     print(f"music tracks ............... {len(music)}")

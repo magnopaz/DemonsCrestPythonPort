@@ -27,6 +27,15 @@ This covers walking, slope contact, jumps/hover, wall cling, fireballs, urn
 destruction, heart pickups, the species `$67` ghoul, the species `$09`
 Hippogriff (spawn, stone phase, hit, rubble) and the area 1 -> 2 gate.
 
+### Known intentional divergence: fireball spawn offset (2026-12-05)
+
+The ROM measurement (`docs/FIREBALL.md`, `docs/COMBAT_HIT.md`) puts the player
+shot at **player.x ± 18, player.y − 8**. The frozen C build's `projectile.c`
+uses 10/18 ("mouth, not feet") with no ROM anchor. The Python port now uses
+the measured values, so `parity_trace.py` will differ on the projectile CSV
+(and only there) for demos that fire; player/object traces still match. The C
+tree is frozen as a source spec, not edited to follow this correction.
+
 ## Frame parity
 
 `tools/compare_frames.py` downscales the C build's 1024x896 window shot by 4

@@ -253,8 +253,12 @@ def main() -> int:
         check(bool(first_shot), "demo7: expected a shot at frame 49")
         if first_shot:
             p = first_shot[0]
-            check(close(float(p["x"]), 376.0) and close(float(p["y"]), 142.0),
-                  "demo7: fireball spawn offset changed")
+            # Measured 2026-12-05 (docs/FIREBALL.md): the ROM spawns the shot
+            # at player.x +/- 18, player.y - 8.  demo7's player is at
+            # (366.961, 160), so the shot starts at (384, 152), right at the
+            # pillar that the next assertion keeps it from crossing.
+            check(close(float(p["x"]), 384.0) and close(float(p["y"]), 152.0),
+                  "demo7: fireball spawn offset changed (want 18/-8)")
             check(close(float(p["vx"]), 3.0), "demo7: fireball velocity changed")
         check(not any(float(r["x"]) > 384.0 for r in proj
                       if float(r["vx"]) > 0),
@@ -448,6 +452,16 @@ def main() -> int:
             text=True, timeout=300)
         check(ghoul_proc.returncode == 0,
               "ghoul: state machine check failed\n" + ghoul_proc.stdout[-800:])
+
+        # ---- ROM hit geometry: sum of halves, measured spawn offset ----
+        hit_proc = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "check_hit_geometry.py"),
+             "--binary", str(binary), "--assets", str(assets),
+             "--tmp", str(out)],
+            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, timeout=300)
+        check(hit_proc.returncode == 0,
+              "hit geometry: check failed\n" + hit_proc.stdout[-800:])
 
         # ---- Species $09: the cemetery Hippogriff fight ----
         hip_proc = subprocess.run(
@@ -793,7 +807,7 @@ def main() -> int:
           "death continue hub, authored-room overlay guard, no-render parity, "
           "pit boss opening/launch + damage, "
           "boss hp/damage (boss_hp.txt), arma2 intro flag, belth fight, "
-          "ogre hop cycle, "
+          "ogre hop cycle, ROM hit geometry (sum-of-halves), "
           "boss defeat + multi-area loads)")
     return 0
 

@@ -362,23 +362,15 @@ Nada disto bloqueia; está aqui para não se perder.
 - **Placeholders**: as 14 chamas `$72` da área 1, os `$96` das áreas 46–55 e
   todas as outras espécies sem handler aparecem agora como caixas magenta. É
   intencional; cada handler novo (Passo 2) tira-as do ecrã.
-- **Tiro rasteiro não acerta inimigos no chão** (achado no Passo B): o fireball
-  nasce a `player.y - 18` (pés) e a colisão com inimigos usa `±12` em torno do
-  `o.y`, que também é a origem/spawn (pés). Um esqueleto na mesma floor fica
-  fora do alcance por ~6 px. O `run_regression` escondia isto: o antigo teste da
-  área 2 passava porque o jogador morria primeiro e o trace parava no frame
-  229, o que parecia a morte do inimigo. Com o hub de morte a simulação
-  continua e o falso positivo desapareceu. O teste passou a provar um hit real
-  no inimigo flutuante da área 2 (ledge em x=1000); corrigir o hitbox dos
-  inimigos é Passo 2 — precisa da convenção do ROM, não de um offset adivinhado.
-  **Actualização (2026-11-21):** a convenção está localizada — o teste é
-  `$82:880F`, chamado pelo alvo, e a caixa é a soma das metades do atacante e
-  do alvo (`|dx| < a.w + t.w`, `|dy| < a.h + t.h`); o dano vem de uma tabela
-  por alvo em `+$2E`, indexada por `atacante.$36`, e o clarão `$41` nasce no
-  acerto. O que falta é o banco onde vivem os registos `+$28` (nem `$7E` nem
-  `$7F` batem). Ver `docs/COMBAT_HIT.md`; o próximo passo é um breakpoint em
-  `$82:8877` num frame de acerto ou uma take controlada (área 2, inimigo no
-  chão, um tiro de cada tipo).
+- ~~**Tiro rasteiro não acerta inimigos no chão**~~ — **resolvido a
+  2026-12-05**: a convenção do acerto foi fechada (`docs/COMBAT_HIT.md`):
+  banco `$81`, caixa = soma das metades, dano por row de bytes. O port passou
+  a usar os registos (`dcpy/hitboxes.py`, `hitboxes.json` com 93 espécies) e
+  o spawn do tiro foi corrigido para `x±18, y−8` (medido). O ghoul `$67`
+  (8x15) já acerta a dy=18; o checker `tools/check_hit_geometry.py` está na
+  regressão. **Falta**: o registo do ogre `$63` não valida no init (medir o
+  slot vivo na área 10), as caixas dos bosses/urnas continuam as do port, e a
+  row de dano do ROM ainda não substituiu `dcpy/bosses.py`.
 
 ---
 

@@ -1051,3 +1051,45 @@ tab Rooms do Coverage. test_editor 33/33; node --check limpo;
 regressão verde excepto áudio. Lições: o editor chama-se
 `revert_room` (não delete_room) e os issues de validação usam a
 chave `code`.
+
+
+## Convenção do acerto FECHADA; hitboxes do ROM no port (2026-12-05)
+
+**O banco dos registos é `$81` (ROM).** O `block_watch_arm` do trace build no
+bloco `$82:88A3` apanhou um acerto real na área 2 (save0 + `set_controller`:
+andar, saltar o bloco de 32 px, disparar): `DB=$81`, atacante `X=$D614`
+(fireball), alvo `Y=$D5A6` (coluna `$2C`), slot do alvo `D=$13F0`. O
+`save0` não é um menu — é a área 2 em (63.7,428.1), a meio do salto.
+
+- **Registo `+$28`** em `$81`: word 0 = meia-largura, word 1 = meia-altura.
+  O teste é a **soma das metades** (`$82:8877`/`$889D`), estrito.
+- **Dano**: row de bytes em `$81:alvo.$2E`, indexada por `atacante.$36`
+  (fireball = 0). HP do alvo em `$36`; **0xFF = invulnerável** — as colunas
+  `$2C` têm 255 e por isso nunca fazem o clarão `$41`.
+- **Spawn do tiro** medido: `x±18, y−8` (dois disparos: +17.9/−8.3 e
+  +18.7/−8.4). O port usava 10/−18; corrigido.
+- **Medidos**: fireball `$81:D614` 4x4; ghoul `$67` `$81:DE87` 8x15, row
+  `$81:DE6C`, HP 2; ogre init `+$28=$DC42` **não valida** como caixa (9x13
+  em `+$2A` parece a sonda sólida); `$A5` 8x18, `$6B` 12x16, `$6C` 6x6.
+
+**Implementado**: `dcpy/hitboxes.py` (soma das metades + fallback),
+`dcpy/object.py::objects_check_projectiles` usa a caixa da tabela para
+inimigos (antes ±12 fixo), `dcpy/projectile.py` spawn 18/−8,
+`tools/dc_extract/extract_hitboxes.py` (varre a tabela de inits `$82:8300`,
+segue stubs JSL, valida caixa/row e escreve `assets/generated/hitboxes.json`,
+93 espécies; passo 1b do `build_assets.sh`), `tools/oracle/probe_hit_geometry.py`
+(save + plano de controlador + block watches, com `--stop-on-hit`) e
+`tools/check_hit_geometry.py` na regressão (dy=18 acerta o ghoul, dy=19 não,
+dx=12 não; corrida real na área 2 confirma o spawn a −8 e o dano).
+
+**Ainda**: medir o ogre `$63` vivo (o init não dá a caixa), ligar as caixas
+aos bosses/urnas, e substituir a tabela de dano do port pela row do ROM.
+Ver `docs/COMBAT_HIT.md` §2/§3/§7 e `docs/FIREBALL.md`.
+
+**Regressão (2026-12-05, árvore final):**
+`DISPLAY=:99 .venv/bin/python tools/run_regression.py` → **FAIL só no áudio
+conhecido** (faltam os WAVs por nível); todos os demos e checkers verdes,
+incluindo `hit geometry` e o demo 7 com o spawn medido. O demo 7 foi ajustado
+(primeiro tiro agora nasce em `(384,152)` e morre no pilar em x=384) e o
+`docs/PARITY.md`/README registam a divergência intencional face ao C congelado
+(10/18), que não foi editado.

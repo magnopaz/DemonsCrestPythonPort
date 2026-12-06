@@ -12,7 +12,7 @@ import math
 import re
 from types import SimpleNamespace
 
-from . import enemy_defs
+from . import enemy_defs, hitboxes
 from .bosses import boss_damage, boss_hp
 
 from .consts import (
@@ -3282,8 +3282,12 @@ def objects_check_projectiles(pool: ObjectPool, projectiles, player=None) -> Non
                 continue
 
             if o.type == OBJECT_URN:
-                if (abs(px - ox) <= URN_HALF + 4.0 and
-                        abs(py - oy) <= URN_HALF + 14.0):
+                # The urn's record ($81:D85A) is 4x8; keep the old generous
+                # box only when the generated table is absent.
+                urn_half = hitboxes.half(0x57) or (URN_HALF + 4.0,
+                                                   URN_HALF + 14.0)
+                if hitboxes.boxes_overlap(px, py, hitboxes.FIREBALL_HALF,
+                                          ox, oy, urn_half):
                     o.active = False
                     p.active = False
                     pool.events |= OBJECT_EVENT_BREAK
@@ -3297,7 +3301,18 @@ def objects_check_projectiles(pool: ObjectPool, projectiles, player=None) -> Non
                 # values are behaviour states, not an emerge phase.
                 # Authored species are always hittable (a turret stays in
                 # state 0).
-                if abs(px - ox) <= 12.0 and abs(py - oy) <= 12.0:
+                #
+                # The ROM test ($82:880F, docs/COMBAT_HIT.md) is the sum of
+                # the attacker's and the target's half extents from their
+                # bank-$81 records, not a fixed box.  The fireball record is
+                # 4x4; species records come from the generated hitboxes.json
+                # and fall back to the old 12x12 when a species was not
+                # measured (e.g. the ogre, whose record moves with its state).
+                tgt_half = hitboxes.half(o.species)
+                if tgt_half is None:
+                    tgt_half = (12, 12)
+                if hitboxes.boxes_overlap(px, py, hitboxes.FIREBALL_HALF,
+                                          ox, oy, tgt_half):
                     p.active = False
                     defn = enemy_defs.get(o.species, o.flags)
                     # An authored forms_damage row replaces the shot's
