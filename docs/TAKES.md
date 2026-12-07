@@ -541,9 +541,21 @@ O que os frames mostram:
 | ~7000–7500 | o corpo verde desaparece e aparece o **octopus/olho vermelho** |
 | ~7750 | corpo verde volta; fim da luta |
 
+Trace da pool (passo 10, shift -1):
+
+| gframe | idx | fixed | evento |
+|---|---|---|---|
+| 22598–22768 | 1–171 | 0 | dois `$05` em (120,128)/(184,128); `$1D` no pool; `$73` parado |
+| 22778–22998 | 181–401 | `$21`→`$1EF` | chamas expiram; escurece |
+| 22818–22838 | 221–241 | `$84`/`$A5` | `$73` do tecto passa a state 2 e desce |
+| 23298–23348 | 701–751 | `$1EF`→0 | novos `$05` em (408,100), (383,94)…; luz volta |
+| 23348–23378 | 751–781 | 0 | `$1D` volta (254,349)/(569,234), state 2; `$73` desaparece |
+
 O boss é o **Pit of Ovununu** (área 8), que o port já tem em `dcpy/object.py` /
 `docs/PIT_BOSS.md`; esta take é a referência visual para a fase do olho
-vermelho e para os morcegos/fantasmas da área 7, que ainda não têm AI.
+vermelho e para os morcegos/fantasmas da área 7. O port já tem a troca de
+visibilidade e um chase/contacto primeiro (`_dark_enemy_update`,
+`check_dark_enemies.py`); faltam as máquinas de estados completas e a arte.
 
 Para replay com objetos/PPU, usar o save state e `--shift -1`. O
 `input_log` sozinho não recria o estado inicial (começa em 22 597, não no

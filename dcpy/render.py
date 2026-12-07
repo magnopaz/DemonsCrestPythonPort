@@ -419,6 +419,39 @@ def _draw_light_flame(x: float, y: float, timer: int) -> None:
     rl.DrawCircle(cx, cy - 10 - flicker, 2.0, rl.rgb(255, 180, 40))
 
 
+def _draw_ghost(x: float, y: float, timer: int) -> None:
+    """$1D placeholder silhouette until its OAM sheet is baked."""
+    bob = math.sin(timer * 0.09) * 2.0
+    cx = lround(x)
+    cy = lround(y - 18.0 + bob)
+    body = rl.rgb(222, 235, 255, 230)
+    shade = rl.rgb(150, 185, 225, 230)
+    rl.DrawCircle(cx, cy, 9.0, body)
+    rl.DrawTriangle(rl.Vector2(cx - 7, cy + 4),
+                    rl.Vector2(cx + 7, cy + 4),
+                    rl.Vector2(cx, cy + 16), shade)
+    rl.DrawCircle(cx - 3, cy - 1, 1.6, rl.rgb(35, 45, 70))
+    rl.DrawCircle(cx + 3, cy - 1, 1.6, rl.rgb(35, 45, 70))
+
+
+def _draw_bat(x: float, y: float, timer: int) -> None:
+    """$73 placeholder silhouette until its OAM sheet is baked."""
+    cx = lround(x)
+    cy = lround(y - 10.0)
+    flap = 3 + ((timer // 5) & 1) * 3
+    wing = rl.rgb(150, 58, 170)
+    body = rl.rgb(90, 28, 110)
+    rl.DrawTriangle(rl.Vector2(cx - 2, cy),
+                    rl.Vector2(cx - 13, cy - flap),
+                    rl.Vector2(cx - 10, cy + 4), wing)
+    rl.DrawTriangle(rl.Vector2(cx + 2, cy),
+                    rl.Vector2(cx + 13, cy - flap),
+                    rl.Vector2(cx + 10, cy + 4), wing)
+    rl.DrawCircle(cx, cy, 4.0, body)
+    rl.DrawCircle(cx - 2, cy - 1, 1.2, rl.rgb(255, 210, 80))
+    rl.DrawCircle(cx + 2, cy - 1, 1.2, rl.rgb(255, 210, 80))
+
+
 def _draw_objects(assets, camera, objects) -> None:
     if "DC_NO_OBJ" in os.environ:
         return
@@ -431,6 +464,12 @@ def _draw_objects(assets, camera, objects) -> None:
 
         if o.species == 0x05:
             _draw_light_flame(x, y, o.timer)
+            continue
+        if o.species == 0x1D:
+            _draw_ghost(x, y, o.timer)
+            continue
+        if o.species == 0x73:
+            _draw_bat(x, y, o.timer)
             continue
 
         if o.type == LEVEL_OBJECT_UNKNOWN:
@@ -689,8 +728,8 @@ def render_game(assets, level, camera, player, projectiles, objects,
     _decor_visible = 0
     _decor_clock += 1
     for index, o in enumerate(level.objects):
-        if o.species == 0x05:
-            # The dark-room flame is pooled and drawn by _draw_objects.
+        if o.species in (0x05, 0x1D, 0x73):
+            # Pooled dark-room flame/ghost/bat draw in _draw_objects.
             continue
         if o.species in (0x69, 0x6B, 0x6C):
             # The pit boss trio is pooled by objects_init: the handler owns

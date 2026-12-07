@@ -483,6 +483,16 @@ def main() -> int:
         check(dark_proc.returncode == 0,
               "dark room: check failed\n" + dark_proc.stdout[-800:])
 
+        # ---- Area 7: the $1D ghost / $73 bat light switch ----
+        enemies_proc = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "check_dark_enemies.py"),
+             "--binary", str(binary), "--assets", str(assets),
+             "--tmp", str(out)],
+            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, timeout=300)
+        check(enemies_proc.returncode == 0,
+              "dark enemies: check failed\n" + enemies_proc.stdout[-800:])
+
         # ---- Water crest: submerged HP and vertical swimming ----
         water_proc = subprocess.run(
             [sys.executable, str(ROOT / "tools" / "check_water_crest.py")],

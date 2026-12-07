@@ -442,10 +442,13 @@ last sample at or before each guest frame. See `docs/TAKES.md` §8.
 
 `tools/check_dark_room.py` covers the area-7 slice: the two `$05` braziers,
 the 240-frame port lifetime, fireball relight, the measured 300-frame
-darkness ramp and a runtime `DC_TRACE_DARK` pass. `tools/check_water_crest.py`
-runs the player state machine on a water grid: Water form swims vertically
-and 300 idle frames do not change HP; the base form does not swim. Both are in
-`tools/run_regression.py`. Measurements: `docs/DARK_ROOM.md`.
+darkness ramp and a runtime `DC_TRACE_DARK` pass.
+`tools/check_dark_enemies.py` covers the `$1D` ghost / `$73` bat side switch:
+lit room -> ghost, dark room -> bats, respawn from the room records and
+contact damage. `tools/check_water_crest.py` runs the player state machine on
+a water grid: Water form swims vertically and 300 idle frames do not change
+HP; the base form does not swim. All three are in `tools/run_regression.py`.
+Measurements: `docs/DARK_ROOM.md`.
 
 ### Recorder alignment (2026-12-06)
 

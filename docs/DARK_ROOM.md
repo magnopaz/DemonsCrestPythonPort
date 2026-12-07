@@ -73,20 +73,23 @@ lowers the count. The two placed records in `room_area7.json` are at
 
 ## 3. Bat and ghost
 
-The same trace's live pool and the reference frames from
-`tools/oracle/replay_capture.py` show:
+The `dark_place` take (`rec_20261206_232307`, with frames + save state) shows
+the switch directly. The live pool at frames 0–800 (g22598–23398) has:
 
-* `$1D` (ghost, white sprite) at `(254,349)`: flags 0 (hidden) in the bright
-  frame g11300; flags `$96`, state 8, visible above the player in the dark
-  frame g11760.
-* `$73` (red bat/gargoyle) at `(279,324)`: state 2 and visible in the dark
-  frame, off/stationary in the bright one.
-* The white puffs around the player after a fire spell are `$04` children.
+* two `$05` flames at (120,128)/(184,128), fixed colour 0; `$1D` ghost at
+  (254,349) in the pool;
+* when those flames expire, fixed ramps to `$1EF`; the two `$73` bats at the
+  ceiling `(328,24)`/`(357,24)` go to state 2 and drop; the `$1D` ghost's
+  flags go 0 (hidden);
+* a fire shot creates a new cluster of `$05` flames at the ceiling
+  (`408,100`, `383,94`, `433,94`…), fixed drops back to 0, the ghost returns
+  at `(254,349)`/`(569,234)` and starts state 2; the bats hide again.
 
-So the measured rule is: **light hides the ghost/bats, darkness brings them
-out**. That is the opposite of the wording in the user note; the captures are
-the authority here. The enemy AI itself is still unported — only the
-flame/darkness slice is in the port.
+The frames agree: dark frames show the red/purple bats; the bright brazier
+frames show the white ghost. The white puffs around the player after a spell
+are `$04` children.
+
+So the measured rule is **dark -> bats, light -> ghost**, as in the user note.
 
 ## 4. What the port implements now
 
@@ -96,10 +99,14 @@ flame/darkness slice is in the port.
 * `dcpy/game.py`: `game.darkness` ramps at 1/300 per frame toward 0 with a
   live `$05` flame and toward 1 with none; area 7 (or `DC_DARK_ROOM=1`) only.
 * `dcpy/render.py`: a world overlay up to 48% black (the ROM's `$1EF` fixed
-  colour is 15/31 per channel), drawn before the HUD; the flame itself is a
-  small orange/yellow placeholder until its OAM sheet is baked.
-* `tools/check_dark_room.py` (in `run_regression.py`): spawn, lifetime,
-  relight, 300-frame ramp and a runtime trace (`DC_TRACE_DARK`).
+  colour is 15/31 per channel), drawn before the HUD; the flame, ghost and bat
+  are small placeholder silhouettes until their OAM sheets are baked.
+* `dcpy/object.py`: `$1D`/`$73` respawn from the room records on the measured
+  light/dark side, chase the player and deal contact damage; the full ROM
+  state machines are still pending.
+* `tools/check_dark_room.py` and `tools/check_dark_enemies.py` (both in
+  `run_regression.py`): flame lifetime/relight/ramp, and the ghost/bat
+  visibility switch + contact.
 
 The screenshots in `docs/dark_room_bright.png` / `dark_room_dark.png` are the
 port's area-7 frames at g200 and g600 (two flames lit, then darkness).
@@ -110,5 +117,5 @@ port's area-7 frames at g200 and g600 (two flames lit, then darkness).
   fireball box against the `$05` record).
 * The `$05` child offsets `$CAE7` (the ROM spawns up to four embers) and the
   authentic sprite sheet.
-* The `$1D`/`$73` state machines and their contact damage, so the bat/ghost
-  switch is behaviour, not a placeholder.
+* The `$1D`/`$73` ROM state machines (`$82:BD25`, `$83:DD06`) and their real
+  animations; the port currently keeps the measured side, chase and contact.

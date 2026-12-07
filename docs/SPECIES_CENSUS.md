@@ -157,3 +157,16 @@ expira. A take completa mede a contagem a 2–5, a cor de color math a subir de
 fireball (`docs/DARK_ROOM.md`); o `$1D` (fantasma) e o `$73` (morcego) são os
 inimigos que a take mostra a aparecer no escuro, mas as máquinas de estados
 continuam por portar.
+
+## 9. Actualização 2026-12-06: `$1D` fantasma e `$73` morcego
+
+A take `dark_place` (frames + save state) mostra a troca: com as chamas `$05`
+vivas (fixed=0) o `$1D` fantasma está no pool e o `$73` morcego está
+escondido; quando as chamas expiram (fixed→`$1EF`) o `$1D` desaparece e os
+`$73` das perches do tecto passam a state 2 e descem. Um tiro de fogo cria
+novas chamas `$05`, o quarto ilumina-se e o fantasma volta.
+
+Port parcial: `_spawn_dark_enemy`, `_dark_enemy_update`, respawn por
+light count, chase e dano de contacto; arte ainda é placeholder e as máquinas
+de estados da ROM (`$82:BD25` e `$83:DD06`) ficam para a próxima sessão.
+`tools/check_dark_enemies.py` cobre a troca.

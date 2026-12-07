@@ -50,6 +50,20 @@ LIGHT_FLAGS = 0x52
 RELIGHT_RADIUS_X = 20.0
 RELIGHT_RADIUS_Y = 26.0
 
+# Area-7 room enemies measured in the dark_place take (docs/DARK_ROOM.md):
+# $73 bats perch in the dark and hide when the braziers/fire light the room;
+# $1D ghosts appear in the light and hide in the dark.  Their full ROM state
+# machines are not ported yet -- this slice is the measured visibility +
+# chase/contact behaviour.
+GHOST_SPECIES = 0x1D
+BAT_SPECIES = 0x73
+GHOST_HP = 4
+BAT_HP = 1
+GHOST_SPEED_FX = 0x0060
+BAT_SPEED_FX = 0x00A0
+DARK_CONTACT_X = 14.0
+DARK_CONTACT_Y = 18.0
+
 _ATOF_RE = re.compile(
     r"[ \t\n\r\v\f]*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)")
 
@@ -335,9 +349,85 @@ def objects_relight(pool: ObjectPool, level, projectiles) -> None:
             break
 
 
+def _spawn_dark_enemy(pool: ObjectPool, src) -> None:
+    """Spawn a $1D ghost or $73 bat from the room record."""
+    species = int(src.species)
+    o = _alloc(pool)
+    if o is None:
+        return
+    _reset_object(o)
+    o.active = True
+    o.type = OBJECT_ENEMY
+    o.species = species
+    o.flags = getattr(src, "flags", 0) | 0x80
+    o.x_fx = float_to_fx(src.x)
+    o.y_fx = float_to_fx(src.y)
+    o.origin_x_fx = o.x_fx
+    o.origin_y_fx = o.y_fx
+    o.hp = GHOST_HP if species == GHOST_SPECIES else BAT_HP
+    o.max_hp = o.hp
+    o.damage = 1
+    o.state = 0
+    o.hide_timer = 0
+    o.timer = 0
+
+
+def _dark_enemy_visible(pool: ObjectPool, species: int) -> bool:
+    lit = pool.light_count > 0
+    return lit if species == GHOST_SPECIES else not lit
+
+
+def _spawn_dark_enemies(pool: ObjectPool, level) -> None:
+    """Respawn hidden $1D/$73 records when the light/dark side changes."""
+    for src in getattr(level, "objects", None) or []:
+        if src.species not in (GHOST_SPECIES, BAT_SPECIES):
+            continue
+        if not _dark_enemy_visible(pool, src.species):
+            continue
+        x_fx = float_to_fx(src.x)
+        y_fx = float_to_fx(src.y)
+        found = False
+        for o in pool.slots:
+            if o.active and o.species == src.species and \
+                    abs(o.x_fx - x_fx) < 8 * FX_ONE and \
+                    abs(o.y_fx - y_fx) < 8 * FX_ONE:
+                found = True
+                break
+        if not found:
+            _spawn_dark_enemy(pool, src)
+
+
+def _dark_enemy_update(pool: ObjectPool, o: Object, player) -> None:
+    """Measured visibility slice + a simple chase.
+
+    The dark_place trace shows $73 activating on the dark side and $1D on the
+    light side; the exact ROM movements are still to be transcribed, so this
+    keeps only the shared activation, a small chase and contact damage.
+    """
+    if not _dark_enemy_visible(pool, o.species):
+        o.active = False
+        return
+    o.timer += 1
+    o.state = 2
+    dx = player.x_fx - o.x_fx
+    dy = (player.y_fx - 10 * FX_ONE) - o.y_fx
+    speed = GHOST_SPEED_FX if o.species == GHOST_SPECIES else BAT_SPEED_FX
+    if abs(dx) > 4 * FX_ONE:
+        o.facing = 1 if dx > 0 else -1
+        o.x_fx += _c_int(speed * (1 if dx > 0 else -1))
+    if o.species == GHOST_SPECIES:
+        o.y_fx += _c_int(math.sin(o.timer * 0.08) * 0.35 * FX_ONE)
+    elif abs(dy) > 6 * FX_ONE:
+        o.y_fx += _c_int(speed * 0.5 * (1 if dy > 0 else -1))
+    if (abs(fx_to_float(o.x_fx) - player.x) < DARK_CONTACT_X and
+            abs(fx_to_float(o.y_fx) - (player.y - 10.0)) < DARK_CONTACT_Y):
+        _damage_player(player, fx_to_float(o.x_fx), o.damage)
+
+
 def _count_lights(pool: ObjectPool) -> int:
     return sum(1 for o in pool.slots
                if o.active and o.species == LIGHT_SPECIES)
+
 
 
 def _spawn_pickup(pool: ObjectPool, x: float, bottom_y: float) -> None:
@@ -769,6 +859,10 @@ def objects_init(pool: ObjectPool, level) -> None:
                 src.species == LIGHT_SPECIES:
             # $05 is the dark room's flame/light source; see docs/DARK_ROOM.md.
             _spawn_light(pool, src)
+        elif src.type == LEVEL_OBJECT_UNKNOWN and \
+                src.species in (GHOST_SPECIES, BAT_SPECIES):
+            # Area 7's ghost/bat visibility slice; see docs/DARK_ROOM.md.
+            _spawn_dark_enemy(pool, src)
         elif src.type == LEVEL_OBJECT_UNKNOWN and \
                 src.species in (PIT_CORE_SPECIES, PIT_BODY_SPECIES,
                                 PIT_EYE_SPECIES):
@@ -2610,6 +2704,8 @@ def objects_update(pool: ObjectPool, level, player) -> None:
             _spawn_enemy(pool, SimpleNamespace(species=species,
                                                flags=flags, x=x, y=y))
         pool.spawner_queue = rest
+    pool.light_count = _count_lights(pool)
+    _spawn_dark_enemies(pool, level)
     if not pool.belth_spawned:
         if pool.belth_wait > 0:
             pool.belth_wait -= 1
@@ -2637,6 +2733,10 @@ def objects_update(pool: ObjectPool, level, player) -> None:
 
         if o.species == LIGHT_SPECIES:
             _light_update(o)
+            continue
+
+        if o.species in (GHOST_SPECIES, BAT_SPECIES):
+            _dark_enemy_update(pool, o, player)
             continue
 
         if o.species in (PIT_CORE_SPECIES, PIT_BODY_SPECIES, PIT_EYE_SPECIES):
