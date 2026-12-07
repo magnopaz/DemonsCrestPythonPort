@@ -13,7 +13,7 @@ against an oracle binary built before the recorder/parser fix.
 
 Usage:
   python3 tools/oracle/normalize_input_log.py <take dir or input_log.jsonl>
-      [-o replay.jsonl] [--active 3]
+      [-o replay.jsonl] [--active 3] [--shift N]
 """
 
 from __future__ import annotations
@@ -43,6 +43,9 @@ def main() -> int:
     ap.add_argument("take", type=Path)
     ap.add_argument("-o", "--out", type=Path, default=None)
     ap.add_argument("--active", type=int, default=3)
+    ap.add_argument("--shift", type=int, default=0,
+                    help="add N to every guest frame (use -1 for logs "
+                         "recorded before the 2026-12-06 alignment fix)")
     args = ap.parse_args()
     log = find_log(args.take)
     out = args.out or (log.parent / "replay.jsonl")
@@ -62,7 +65,10 @@ def main() -> int:
             continue
         inputs = int(rec.get("inputs", 0)) & 0xFFFF
         active = int(rec.get("active", args.active)) & 0x03
-        samples.append({"frame": int(gframe), "inputs": inputs,
+        frame = int(gframe) + args.shift
+        if frame < 0:
+            continue
+        samples.append({"frame": frame, "inputs": inputs,
                         "active": active or 1})
     if not samples:
         raise SystemExit(f"no samples in {log}")

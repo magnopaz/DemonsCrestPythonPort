@@ -216,9 +216,11 @@ def mode_replay(args) -> int:
         # The recorder logs the input frame in `frame` (0-based) and the guest
         # frame in `gframe`; replay_input applies a sample at the guest frame,
         # so gframe is the one that lines up.
-        samples.append({"frame": int(rec.get("gframe", rec["frame"])),
+        samples.append({"frame": int(rec.get("gframe", rec["frame"])) +
+                                 args.shift,
                         "inputs": int(rec["inputs"]),
                         "active": 1})
+    samples = [s for s in samples if s["frame"] >= 0]
     if samples and samples[0]["frame"] > 1:
         print("trace_stage: WARNING the log does not start at boot; replay "
               "will not line up (record with SNESREC_AUTORECORD=1)")
@@ -290,6 +292,9 @@ def main() -> int:
     ap.add_argument("--port", type=int, default=4478)
     ap.add_argument("--rom", default="")
     ap.add_argument("--exe", type=Path, default=None)
+    ap.add_argument("--shift", type=int, default=0,
+                    help="add N to every guest frame (use -1 for takes "
+                         "recorded before the 2026-12-06 alignment fix)")
     args = ap.parse_args()
     args.rom = find_rom(args.rom)
     args.exe = args.exe or find_exe(RECOMP)

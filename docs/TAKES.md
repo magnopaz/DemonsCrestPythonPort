@@ -472,29 +472,79 @@ mostra o grelha 4×4 do password. O teste do menu passou, mas a take acaba no
 password — ainda não tem level 2 nem boss. Para a próxima é só continuar a
 partir daí.
 
-## 11. Take `level2_again`: gameplay real, mas morreu na área 6 (2026-12-06)
+## 11. Take `level2_again`: a rota certa (2026-12-06)
 
 `captures/level2_again/rec_20261206_225136`, 17 356 frames, formato novo.
-Agora o menu está certo: RIGHT em g781 e START em g810; password em g840,
-mapa em g3200, área 4 em g3680. A rota medida:
+O menu está certo: RIGHT em g781, START em g810, password em g840, mapa em
+g3200, área 4 em g3680. Com o replay **sem correcção** o jogador morre na área
+6 em (436,652), mas isso é o bug de alinhamento de um frame (secção 12), não
+gameplay. Com `--shift -1` a rota real é:
 
 | frames | área | nota |
 |---|---|---|
-| 840–3180 | password | |
-| 3200 | mapa | |
 | 3680 | **4** | avenida |
-| 5260 | **5** | reservatório, x≈998 |
-| 7140 | **6** | catacumbas, x≈1901 |
-| 12900 | 6 | state 16.6 (morte), x436,y652 |
-| 13060–13860 | mapa | continue/select stage |
-| 13860–14300 | 4 | nova tentativa; sai pela esquerda |
-| 14620–16880 | 4 → mapa | repete a saída esquerda |
-| 17340 | mapa | fim |
+| 5260 | **5** | reservatório |
+| 7140 | **6** | catacumbas |
+| **8700** | **7** | darkened catacombs |
+| **11640** | **8** | boss (Pit of Ovununu) |
+| 17120 | mapa | fim da luta/saída |
 
-A morte em (436,652) é antes da saída da área 6, que fica em **(432,856) e
-exige UP**. `docs/area6_route.png` marca spawn, morte e saída. A take não
-chega à área 7 nem ao boss.
+A saída da área 6 é (432,856) + UP, e a da área 7 é (976,136) + UP.
+`docs/area6_route.png` marca o caminho. O raw replay de um frame antes mostra
+morte; não há morte na take real.
 
-**Rota para a próxima:** área 4 → direita (x1008) → área 5 → direita até
-(1896,264) + UP → área 6 → **descer** até (432,856) + UP → área 7 → direita
-até (976,136) + UP → área 8 (boss). Evitar os poços da área 6.
+## 12. O gravador atrasava cada input um frame (2026-12-06)
+
+O `RecTick` corre depois de `RtlRunFrame`, quando `snes_frame_counter` já foi
+incrementado. Por isso a linha de gframe N continha o input do frame N-1, e o
+replay aplicava-o um frame tarde. O bug é invisível na maioria dos menus, mas
+numa plataforma/RNG muda o resultado: com a take `level2_again` sem correcção
+o jogador "morre" na área 6; com `--shift -1` chega à área 7 em g8700 e à luta
+do boss em g11640 — exactamente o que o utilizador via.
+
+Correcção no recomp (parent `58df062`+): `host_main.c` grava
+`frame = gframe = snes_frame_counter - 1`, o frame que acabou de correr. Logs
+antigos corrigem-se com:
+
+```bash
+python3 tools/oracle/normalize_input_log.py <take> -o replay.jsonl --shift -1
+# ou
+scan_take.py <take> --shift -1
+trace_stage.py replay <take> --shift -1
+replay_capture.py --recording <take> --shift -1 ...
+```
+
+A take `captures/rec_20261206_232307` (com frames e `saves/dark_place.sav`)
+começa já na área 7; os BMPs `frame_000000` correspondem ao gframe 22597, um
+frame antes do primeiro `input_log` (22598), a mesma prova do desvio.
+
+## 13. `rec_20261206_232307`: área 7 com frames + save state (2026-12-06)
+
+Esta take começa **dentro da área 7** (savestate `saves/dark_place.sav`), não
+no boot: 7 870 frames, 7 870 BMPs em `frames/`, gframe 22 597..30 466. O
+savestate restaura o frame counter 22 432; o primeiro BMP (`frame_000000`)
+corresponde ao gframe **22 597** e o primeiro `input_log` é 22 598 — a mesma
+prova do atraso de um frame da secção 12. Replay: `--resume-state
+dark_place.sav` + log com `--shift -1`.
+
+O que os frames mostram:
+
+| frames | cena |
+|---|---|
+| 0–450 | sala escura dos braseiros; Firebrand acende, HUD verde; inputs de fogo |
+| 488–520 | subscreen (START) |
+| ~600–1100 | sala escura outra vez, **fantasma branco** e morcego; Firebrand no chão |
+| 1141–1200 | subscreen outra vez |
+| 1300–1800 | fantasmas/morcegos a pairar; chandelier ao fundo |
+| ~1900–2400 | chandelier/sala do boss, morcego grande |
+| ~3000–6750 | arena do **Ovununu**: corpo verde com olho, Firebrand em várias formas |
+| ~7000–7500 | o corpo verde desaparece e aparece o **octopus/olho vermelho** |
+| ~7750 | corpo verde volta; fim da luta |
+
+O boss é o **Pit of Ovununu** (área 8), que o port já tem em `dcpy/object.py` /
+`docs/PIT_BOSS.md`; esta take é a referência visual para a fase do olho
+vermelho e para os morcegos/fantasmas da área 7, que ainda não têm AI.
+
+Para replay com objetos/PPU, usar o save state e `--shift -1`. O
+`input_log` sozinho não recria o estado inicial (começa em 22 597, não no
+boot).

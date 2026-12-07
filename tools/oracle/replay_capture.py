@@ -56,6 +56,9 @@ def parse_args() -> argparse.Namespace:
                     help="0 chooses a free local port")
     ap.add_argument("--png", action="store_true",
                     help="also convert the BMP screenshot to PNG")
+    ap.add_argument("--shift", type=int, default=0,
+                    help="add N to every guest frame (use -1 for takes "
+                         "recorded before the 2026-12-06 alignment fix)")
     return ap.parse_args()
 
 
@@ -93,7 +96,7 @@ def connect(port: int, timeout: float = 90.0) -> Client:
     raise SystemExit("replay_capture: no debug server")
 
 
-def make_replay(recording: Path, out: Path) -> Path:
+def make_replay(recording: Path, out: Path, shift: int = 0) -> Path:
     log = recording / "input_log.jsonl" if recording.is_dir() else recording
     if not log.is_file():
         raise SystemExit(f"replay_capture: missing {log}")
@@ -102,14 +105,16 @@ def make_replay(recording: Path, out: Path) -> Path:
     if not samples:
         raise SystemExit(f"replay_capture: empty {log}")
     first = samples[0]
-    offset = first.get("gframe", first["frame"]) - first["frame"]
+    offset = first.get("gframe", first["frame"]) - first["frame"] + shift
     lines = [
         json.dumps({"frame": f, "inputs": 0, "active": 3},
                    separators=(",", ":"))
-        for f in range(offset)
+        for f in range(max(0, offset))
     ]
     for sample in samples:
-        frame = sample.get("gframe", sample["frame"])
+        frame = sample.get("gframe", sample["frame"]) + shift
+        if frame < 0:
+            continue
         lines.append(json.dumps({
             "frame": frame,
             "inputs": sample.get("inputs", 0),
@@ -137,7 +142,7 @@ def main() -> int:
     args.recomp = args.recomp.resolve()
     args.rom = args.rom.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
-    replay = make_replay(args.recording, args.out)
+    replay = make_replay(args.recording, args.out, args.shift)
     port = args.port or free_port()
     env = dict(os.environ, SNESRECOMP_DEBUG_PORT=str(port),
                SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")

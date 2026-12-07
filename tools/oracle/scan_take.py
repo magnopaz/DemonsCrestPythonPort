@@ -110,12 +110,12 @@ def connect(port: int, timeout: float = 90.0) -> Client:
     raise SystemExit(f"scan_take: no debug server on port {port}")
 
 
-def build_replay(take: Path, out: Path) -> list[dict]:
+def build_replay(take: Path, out: Path, shift: int = 0) -> list[dict]:
     log = take / "input_log.jsonl"
     if not log.is_file():
         raise SystemExit(f"scan_take: no input_log.jsonl under {take}")
     samples = [json.loads(line) for line in log.read_text().splitlines() if line.strip()]
-    rows = [json.dumps({"frame": s.get("gframe", s["frame"]),
+    rows = [json.dumps({"frame": s.get("gframe", s["frame"]) + shift,
                         "inputs": s.get("inputs", 0), "active": 3},
                        separators=(",", ":")) for s in samples]
     out.write_text("\n".join(rows) + "\n")
@@ -132,12 +132,15 @@ def main() -> int:
     ap.add_argument("--port", type=int, default=4519)
     ap.add_argument("--recomp", type=Path, default=RECOMP)
     ap.add_argument("--rom", type=Path, default=ROM)
+    ap.add_argument("--shift", type=int, default=0,
+                    help="add N to every input frame (use -1 for takes "
+                         "recorded before the 2026-12-06 alignment fix)")
     args = ap.parse_args()
 
     take = args.take if args.take.is_dir() else args.take.parent
     replay = args.out.with_suffix(".replay.jsonl")
     replay.parent.mkdir(parents=True, exist_ok=True)
-    samples = build_replay(take, replay)
+    samples = build_replay(take, replay, args.shift)
     last = args.limit or samples[-1].get("gframe", samples[-1]["frame"])
 
     env = dict(os.environ, SNESRECOMP_DEBUG_PORT=str(args.port),

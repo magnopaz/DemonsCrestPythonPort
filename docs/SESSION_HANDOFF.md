@@ -1321,9 +1321,9 @@ carregado.
 
 `captures/level2_again/rec_20261206_225136` (17 356 frames) confirma o menu
 certo (RIGHT g781, START g810) e entra no nível: password 840–3180, mapa
-3200, área 4 3680, área 5 5260, área 6 7140. Morre em (436,652) com state
-16.6 antes da porta da área 7 em (432,856); depois volta ao mapa e repete a
-saída esquerda da área 4. Não há área 7 nem boss.
+3200, área 4 3680, área 5 5260, área 6 7140. O raw replay (sem shift) parece morrer em (436,652), mas isso é o bug de
+alinhamento de um frame; com `--shift -1` a take chega à área 7 em g8700 e ao
+boss da área 8 em g11640. Não há morte.
 
-`docs/area6_route.png` tem spawn/morte/saída; a rota para a próxima take está
-em `docs/TAKES.md` §11. Nenhuma alteração de código foi necessária.
+`docs/area6_route.png` tem spawn/saída; a rota e a prova do shift estão em
+`docs/TAKES.md` §11/§12.

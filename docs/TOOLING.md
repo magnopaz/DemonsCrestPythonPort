@@ -446,3 +446,14 @@ darkness ramp and a runtime `DC_TRACE_DARK` pass. `tools/check_water_crest.py`
 runs the player state machine on a water grid: Water form swims vertically
 and 300 idle frames do not change HP; the base form does not swim. Both are in
 `tools/run_regression.py`. Measurements: `docs/DARK_ROOM.md`.
+
+### Recorder alignment (2026-12-06)
+
+The recorder used to log `snes_frame_counter` after the frame had run, so gframe
+N held the input for N-1.  The recomp now logs `snes_frame_counter - 1`; new
+logs start at gframe 0.  For takes recorded before the fix, pass `--shift -1`
+to `scan_take.py`, `trace_stage.py` or `replay_capture.py`, or run
+`normalize_input_log.py <take> --shift -1 -o replay.jsonl`.  Proof:
+`level2_again` replays as an area-6 death without the shift and reaches the
+area-8 boss with it; `dark_place` frames match the shifted replay.
+See `docs/TAKES.md` §12.
