@@ -1317,7 +1317,7 @@ jogador controlável, e guardar o savestate se a sessão vier de um estado
 carregado.
 
 
-## Take `level2_again`: route to area 6, death before area 7 (2026-12-06)
+## Take `level2_again`: route to areas 7/8 (2026-12-06)
 
 `captures/level2_again/rec_20261206_225136` (17 356 frames) confirma o menu
 certo (RIGHT g781, START g810) e entra no nível: password 840–3180, mapa
