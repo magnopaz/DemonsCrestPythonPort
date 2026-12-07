@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Area 7 — the darkened catacombs' flame/darkness cycle.
+
+Measured from the complete stage-II take (`docs/DARK_ROOM.md`):
+
+  * species $05 is the brazier flame.  Its init raises $1D53 and its expiry
+    lowers it; the live trace shows two flames at (120,136)/(184,136), flags
+    $52, 0xA4-frame lifetime;
+  * while $1D53 > 0 the ROM's color-math fixed colour is 0 (bright); with no
+    flame it ramps linearly to $1EF (0x21 every 20 frames);
+  * a fireball can light an expired brazier again.
+
+This checker covers the port slice:
+  unit      two lights spawn, expire, a fireball relights one, darkness
+            ramps up/down at the measured 1/300-per-frame rate
+  runtime   area 7 for 600 frames: lights 2 -> 0 and darkness > 0.5
+
+Exit 77 when the binary or assets are missing.
+
+Usage: python3 tools/check_dark_room.py [--binary tools/demonscrest-py]
+                                        [--assets assets/generated]
+                                        [--tmp DIR]
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from dcpy import game as G  # noqa: E402
+from dcpy.consts import LEVEL_OBJECT_UNKNOWN  # noqa: E402
+from dcpy.object import (LIGHT_LIFETIME, LIGHT_SPECIES, ObjectPool,  # noqa: E402
+                         _count_lights, _spawn_light, objects_init,
+                         objects_relight, objects_update)
+
+AREA = 7
+FRAMES = 700
+
+
+def parse_args() -> argparse.Namespace:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--binary", type=Path, default=ROOT / "tools" / "demonscrest-py")
+    ap.add_argument("--assets", type=Path, default=ROOT / "assets" / "generated")
+    ap.add_argument("--tmp", type=Path, default=None)
+    return ap.parse_args()
+
+
+def _level():
+    return SimpleNamespace(
+        area_id=AREA,
+        objects=[SimpleNamespace(species=LIGHT_SPECIES, flags=0,
+                                 type=LEVEL_OBJECT_UNKNOWN,
+                                 x=120.0, y=136.0),
+                 SimpleNamespace(species=LIGHT_SPECIES, flags=0,
+                                 type=LEVEL_OBJECT_UNKNOWN,
+                                 x=184.0, y=136.0)],
+        spawners=[], play_min_x=0.0, play_max_x=2048.0,
+        world_w=2048.0, world_h=512.0, spawns=[],
+        collision=SimpleNamespace(cell=16, width=1, height=1,
+                                  attrs=bytearray(1)),
+        bg=[], bg_count=0, sprites=[], transitions=[])
+
+
+def unit_pass() -> list[str]:
+    errors: list[str] = []
+    level = _level()
+    pool = ObjectPool()
+    objects_init(pool, level)
+    if _count_lights(pool) != 2:
+        errors.append(f"spawned {_count_lights(pool)} flames, want 2")
+    objects_update(pool, level, SimpleNamespace(x=0.0, y=0.0))
+    if pool.light_count != 2:
+        errors.append(f"light_count {pool.light_count}, want 2")
+
+    # Expiry: the measured $38 lifetime is 0xA4 (164 frames); the port uses a
+    # slightly longer 240-frame slice until the child embers are measured.
+    for _ in range(LIGHT_LIFETIME):
+        objects_update(pool, level, SimpleNamespace(x=0.0, y=0.0))
+    if _count_lights(pool) != 0:
+        errors.append("the flames did not expire")
+
+    # Relight: a fireball at the first brazier spawns the flame and consumes
+    # the shot; a second shot at the same spot is not consumed while lit.
+    proj = SimpleNamespace(active=True, x_fx=int(120 * 256),
+                           y_fx=int(136 * 256))
+    shots = SimpleNamespace(slots=[proj])
+    objects_relight(pool, level, shots)
+    if _count_lights(pool) != 1:
+        errors.append(f"relight spawned {_count_lights(pool)} flames, want 1")
+    if proj.active:
+        errors.append("the relighting fireball was not consumed")
+    proj.active = True
+    objects_relight(pool, level, shots)
+    if _count_lights(pool) != 1:
+        errors.append("the already-lit brazier was lit twice")
+    if not proj.active:
+        errors.append("a shot at an already-lit brazier was consumed")
+
+    # Darkness ramp: 300 frames from 0 to 1 with no flame, and back with one.
+    for o in pool.slots:
+        if o.species == LIGHT_SPECIES:
+            o.active = False
+    fake = SimpleNamespace(frame=0, state=0, objects=pool, level=level,
+                           darkness=0.0, dark_room=True)
+    for _ in range(300):
+        G.game_update_darkness(fake)
+    if abs(fake.darkness - 1.0) > 1e-6:
+        errors.append(f"darkness {fake.darkness:.4f} after 300 dark frames, "
+                      f"want 1.0")
+    _spawn_light(pool, level.objects[0])
+    for _ in range(300):
+        G.game_update_darkness(fake)
+    if fake.darkness != 0.0:
+        errors.append(f"darkness {fake.darkness:.4f} after 300 lit frames, "
+                      f"want 0.0")
+    return errors
+
+
+def runtime_pass(args: argparse.Namespace, tmp: Path) -> list[str]:
+    trace = tmp / "dark.csv"
+    env = dict(os.environ,
+               DC_AREA=str(AREA),
+               DC_RUN_FRAMES=str(FRAMES),
+               DC_TRACE_DARK=str(trace),
+               DC_NO_AUDIO="1", DC_NO_SAVE="1", DC_NO_STORY="1",
+               DC_NO_RENDER="1")
+    for key in ("DC_DEMO", "DC_STATE", "DC_TITLE", "DC_CAMPAIGN",
+                "DC_START_X", "DC_START_Y", "DC_DARK_ROOM"):
+        env.pop(key, None)
+    proc = subprocess.run([str(args.binary), "--assets", str(args.assets)],
+                          cwd=ROOT, env=env, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True, timeout=180)
+    if proc.returncode != 0:
+        return [f"binary exited {proc.returncode}\n" + proc.stdout[-1200:]]
+    if not trace.is_file():
+        return ["no DC_TRACE_DARK output"]
+    rows = list(csv.DictReader(open(trace)))
+    if not rows:
+        return ["empty darkness trace"]
+    lights = [int(r["lights"]) for r in rows]
+    dark = [float(r["darkness"]) for r in rows]
+    if max(lights) < 2:
+        return [f"lights never reached 2 (max {max(lights)})"]
+    if min(lights) != 0:
+        return [f"lights never expired (min {min(lights)})"]
+    if max(dark) < 0.5:
+        return [f"darkness only reached {max(dark):.3f}"]
+    if not any(d >= 0.5 and lights_after == 0
+               for d, lights_after in zip(dark, lights)):
+        return ["darkness rose while a flame was still lit"]
+    return []
+
+
+def main() -> int:
+    args = parse_args()
+    if not args.binary.is_file():
+        print("dark room: no binary (skip)")
+        return 77
+    if not (args.assets / f"room_area{AREA}.json").is_file():
+        print("dark room: no assets (skip)")
+        return 77
+    tmp_ctx = tempfile.TemporaryDirectory(prefix="dc-dark-")
+    tmp = args.tmp or Path(tmp_ctx.name)
+    tmp.mkdir(parents=True, exist_ok=True)
+    errors = unit_pass() + runtime_pass(args, tmp)
+    if errors:
+        print("dark room: FAIL")
+        for e in errors:
+            print("  -", e)
+        return 1
+    print("dark room: PASS (two $05 flames, lifetime, relight, 300-frame "
+          "darkness ramp)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

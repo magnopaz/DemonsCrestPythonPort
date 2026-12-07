@@ -19,12 +19,13 @@ from .camera import GameCamera, camera_focus, camera_init, camera_update
 from .input import Input, InputState, input_read
 from .level import level_load, level_load_area, level_unload
 from .object import ObjectPool, objects_check_projectiles, objects_init, \
-    objects_update
+    objects_relight, objects_update
 from .player import (Player, player_animate, player_cycle_form, player_form_name,
                      player_init, player_update)
 from .projectile import (ProjectilePool, projectiles_init, projectiles_spawn,
                          projectiles_update)
-from .render import render_draw_fade, render_game, render_set_fade
+from .render import (render_draw_fade, render_game, render_set_darkness,
+                     render_set_fade)
 from .text import (TextScript, text_draw_page, text_draw_string, text_find,
                    text_load_script)
 from .util import eprint, env, env_flag, env_float, env_int, lround, read_json
@@ -121,6 +122,10 @@ class Game:
         self.transition_spawn = 0
         self.talisman_toast = 0
         self.talisman_toast_index = 0
+        # Area 7 ("darkened catacombs"): color-math darkness driven by the
+        # live $05 flames ($1D53).  docs/DARK_ROOM.md has the measurements.
+        self.darkness = 0.0
+        self.dark_room = False
         self.attract = False
         self.attract_frame = 0
         self.overworld_x = 0.0
@@ -178,6 +183,8 @@ def game_reset(game: Game) -> None:
     player_init(game.player, game.level)
     projectiles_init(game.projectiles)
     objects_init(game.objects, game.level)
+    game.darkness = 0.0
+    game.dark_room = game.level.area_id == 7
     camera_init(game.camera, game.level)
     game.objects.boss_alive = False
     game.objects.boss_defeated = False
@@ -236,6 +243,8 @@ def game_transition_to_area(game: Game, area_id: int, spawn_id: int) -> bool:
         p.y = sp.y
     projectiles_init(game.projectiles)
     objects_init(game.objects, game.level)
+    game.darkness = 0.0
+    game.dark_room = game.level.area_id == 7
     camera_init(game.camera, game.level)
     game.objects.boss_alive = False
     game.objects.boss_defeated = False
@@ -247,6 +256,23 @@ def game_transition_to_area(game: Game, area_id: int, spawn_id: int) -> bool:
 
 
 _fade_trace = [None, False]
+_dark_trace = [None, False]
+
+
+def _game_trace_dark(game: Game) -> None:
+    if not _dark_trace[1]:
+        _dark_trace[1] = True
+        path = env("DC_TRACE_DARK")
+        if path:
+            _dark_trace[0] = open(path, "w")
+            _dark_trace[0].write("frame,area,darkness,lights,state\n")
+    handle = _dark_trace[0]
+    if not handle:
+        return
+    handle.write(f"{game.frame},{game.level.area_id},"
+                 f"{game.darkness:.4f},{game.objects.light_count},"
+                 f"{game.state}\n")
+    handle.flush()
 
 
 def _game_trace_fade(game: Game, fade: float) -> None:
@@ -544,6 +570,8 @@ def game_init(game: Game, asset_dir: str) -> bool:
     game.intro_timer = 110
     projectiles_init(game.projectiles)
     objects_init(game.objects, game.level)
+    game.darkness = 0.0
+    game.dark_room = game.level.area_id == 7
     camera_init(game.camera, game.level)
     game.target = rl.LoadRenderTexture(256, 224)
     if not rl.IsRenderTextureValid(game.target):
@@ -785,6 +813,32 @@ def game_maybe_start_boss_intro(game: Game) -> bool:
     return True
 
 
+def game_update_darkness(game: Game) -> None:
+    """Advance the dark-room color-math level from the live $05 light count.
+
+    The take measures the ROM's fixed colour as a linear ramp between 0 and
+    0x1EF, one 0x21 step per 20 frames (495/300 = 1.65 per frame).  $1D53 is
+    the number of live $05 flames; with at least one lit the room fades back
+    to bright, with none it fades to dark.  Only area 7 is a dark room in the
+    captured stage; DC_DARK_ROOM forces the same path for the checker.
+    """
+    lit = sum(1 for o in game.objects.slots
+              if o.active and o.species == 0x05)
+    game.objects.light_count = lit
+    dark = game.level.area_id == 7 or env_flag("DC_DARK_ROOM")
+    game.dark_room = dark
+    if not dark:
+        game.darkness = 0.0
+    else:
+        target = 0.0 if lit > 0 else 1.0
+        step = 1.0 / 300.0
+        if game.darkness < target:
+            game.darkness = min(target, game.darkness + step)
+        elif game.darkness > target:
+            game.darkness = max(target, game.darkness - step)
+    _game_trace_dark(game)
+
+
 def game_update_simulation(game: Game) -> None:
     game.objects.events = 0
     game.objects.last_fire_piece = 0
@@ -800,8 +854,10 @@ def game_update_simulation(game: Game) -> None:
         projectiles_spawn(game.projectiles, game.player)
         game.player.shot_fired = False
         audio_play(C.SFX_SHOOT)
+    objects_relight(game.objects, game.level, game.projectiles)
     objects_check_projectiles(game.objects, game.projectiles, game.player)
     objects_update(game.objects, game.level, game.player)
+    game_update_darkness(game)
     # Authored enemy sounds: the object layer queues exact SFX ids; the
     # generic ENEMY_SHOOT event is the fallback when a pattern has no sound.
     if game.objects.sfx_queue:
@@ -2386,6 +2442,7 @@ def game_render(game: Game) -> None:
         if game.stage_select:
             _draw_stage_select(game)
     else:
+        render_set_darkness(game.darkness)
         render_game(game.assets, game.level, game.camera, game.player,
                     game.projectiles, game.objects, show_hud,
                     game.input.debug_collision)

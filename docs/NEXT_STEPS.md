@@ -411,3 +411,16 @@ caixa) e
 6. **Conferir a branch antes de commitar** (`git branch --show-current`): o
    `git bisect` deixa o HEAD detached — uma cadeia inteira já ficou órfã por
    se commitar sem verificar (recuperada a 2026-11-18 com fast-forward).
+
+### Actualização 2026-12-06 — take `level2` e a área 7
+
+- `$05` é a **chama** da área 7 (não um walker): `$1D53` conta as chamas; a
+  fixed colour sobe 0x21/20 frames até `$1EF` quando não há chama e volta a 0
+  quando há. Port: ciclo de luz + relight por fireball + overlay, checker
+  `check_dark_room.py`. Ver `docs/DARK_ROOM.md`.
+- HP do jogador é **`$1062`** (não `$0062`); `scan_take.py` corrigido.
+- A take nova confirma a água (HP estável debaixo de água); a segunda
+  tentativa termina na área 5 antes da zona escura, por isso as medições de
+  6/7 continuam na take completa do estágio II.
+- Falta: máquinas `$1D`/`$73` (fantasma/morcego), filhos `$CAE7` do `$05` e a
+  arte das chamas.

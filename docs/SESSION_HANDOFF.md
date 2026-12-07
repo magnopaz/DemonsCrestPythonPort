@@ -1274,3 +1274,23 @@ e mostra o comando `trace_stage replay`.
 
 `docs/TAKES.md` (§1 e secção de gravação) e `docs/TOOLING.md` apontam para o
 script.
+
+
+## Take `level2` e a luz da área 7 (2026-12-06)
+
+O utilizador gravou `captures/level2/rec_20261206_205800` (24 992 frames).
+Ela cobre o primeiro caminho da água (área 5 → 9) e recomeça para o segundo,
+mas termina em área 5 (g24992) sem chegar a 6/7; a zona escura foi medida na
+take completa antiga do estágio II.
+
+- **Água:** `$1045=1` de g7040–8480, HP `$1062` estável em 19/20 (um acerto em
+  g6670 e um pickup em g7320). Confirma o Water form sem dano de água.
+- **HP correcto:** `$1062`, não `$0062`; `scan_take.py` corrigido (a coluna
+  `hp` estava sempre 0).
+- **Área 7:** `$05` é a chama; `$1D53` conta as chamas vivas. Com chamas a
+  fixed colour fica 0; sem elas sobe 0x21/20 frames até `$1EF` (~300 frames).
+  `cgadsub=0x83`. Fogo no braseiro reacende.
+- **Port:** `_spawn_light/_light_update/objects_relight`, `game.darkness` a
+  1/300 por frame, overlay de 48% e `tools/check_dark_room.py` na regressão.
+  `docs/DARK_ROOM.md` tem tabelas, screenshots e o que falta (filhos `$CAE7`,
+  máquinas do `$1D`/`$73`/arte).

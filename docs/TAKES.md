@@ -397,3 +397,32 @@ segura para um oracle antigo.
 **Nota sobre o `rec_kill_enemies`:** em g10 000 a take está mesmo na galeria
 (`$008D=166`, área 83) e o jogador em (128,128); isso é o estado real do menu,
 não um erro do replay. A take do estágio 1 é a prova de movimento real.
+
+## 9. A take `level2` (2026-12-06): água e a rota escura
+
+`captures/level2/rec_20261206_205800`, 24 992 frames, gravada com o formato
+antigo (`frame` = sequência, sem `active`; o parser usa `gframe`). Rotas
+medidas com `scan_take.py --step 20`:
+
+| frames | área | nota |
+|---|---|---|
+| 4321 | 4 | avenida |
+| 5981 | **5** | reservatório (primeiro caminho) |
+| 10081 | **9** | boneyard; caminho da água completo |
+| 19621 → 20001 | mapa → 4 | volta ao mapa, recomeça o estágio |
+| 20621/21021 | mapa → 4 | abre/fecha o mapa |
+| 23501 | **5** | segunda tentativa |
+| 24992 | 5 | fim da take, ainda no reservatório |
+
+A take **não chega à área 7** na segunda tentativa (o scan não vê 6→7). A
+medição da zona escura fica com a take completa do estágio II; ver
+`docs/DARK_ROOM.md`.
+
+Mergulho (sonda de `$1000..$10FF` a cada 10 frames): `$1045=1` de g7040 a
+g8480; o HP `$1062` fica em 19/20 e só muda com um acerto de inimigo em g6670
+(20→19, state 14) e um pickup em g7320. É a confirmação do caminho da água e
+do Water form sem dano de água.
+
+**Correcção do HP:** o HP de jogo é `$1062`; `$0062` lê 0 em gameplay normal.
+O `scan_take.py` passou a usar `task[0x62]` (o CSV antigo tinha a coluna `hp`
+sempre a 0). O `docs/DARK_ROOM.md` §1 tem a tabela.

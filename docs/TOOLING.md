@@ -437,3 +437,12 @@ guest frame; the old recorder's `frame` was a presentation sequence and is
 ignored. This is the safe path against an oracle binary built before the
 2026-12-06 fix; the fixed binary accepts the raw log directly and holds the
 last sample at or before each guest frame. See `docs/TAKES.md` §8.
+
+## Dark room and water-crest checks
+
+`tools/check_dark_room.py` covers the area-7 slice: the two `$05` braziers,
+the 240-frame port lifetime, fireball relight, the measured 300-frame
+darkness ramp and a runtime `DC_TRACE_DARK` pass. `tools/check_water_crest.py`
+runs the player state machine on a water grid: Water form swims vertically
+and 300 idle frames do not change HP; the base form does not swim. Both are in
+`tools/run_regression.py`. Measurements: `docs/DARK_ROOM.md`.

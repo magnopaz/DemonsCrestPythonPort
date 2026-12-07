@@ -473,6 +473,24 @@ def main() -> int:
         check(mimic_proc.returncode == 0,
               "mimic: check failed\n" + mimic_proc.stdout[-800:])
 
+        # ---- Area 7: the $05 flame/darkness cycle ----
+        dark_proc = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "check_dark_room.py"),
+             "--binary", str(binary), "--assets", str(assets),
+             "--tmp", str(out)],
+            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, timeout=300)
+        check(dark_proc.returncode == 0,
+              "dark room: check failed\n" + dark_proc.stdout[-800:])
+
+        # ---- Water crest: submerged HP and vertical swimming ----
+        water_proc = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "check_water_crest.py")],
+            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, timeout=180)
+        check(water_proc.returncode == 0,
+              "water crest: check failed\n" + water_proc.stdout[-800:])
+
         # ---- Species $09: the cemetery Hippogriff fight ----
         hip_proc = subprocess.run(
             [sys.executable, str(ROOT / "tools" / "check_hippogriff.py"),

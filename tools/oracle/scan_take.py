@@ -11,9 +11,10 @@ CSV columns:
     gframe,area8d,area,hp,state,sub,x,y,cam_x,cam_y
 
 `area8d` is WRAM ``$008D``; `area` is ``area8d // 2``, the id the room loader
-uses (see docs/TAKES.md).  `hp` is ``$0062`` — it is what tells a death (0) from
-a knockback, and where a take respawns.  `state`/`sub` are the player task's
-``$1005`` and ``$1006``; x/y are 24-bit fixed point.
+uses (see docs/TAKES.md).  `hp` is the player task's ``$1062`` — it is what
+tells a death (0) from a knockback, and where a take respawns.  (`$0062` is a
+different variable and reads 0 in normal play.)  `state`/`sub` are the player
+task's ``$1005`` and ``$1006``; x/y are 24-bit fixed point.
 
 Usage:
   python3 tools/oracle/scan_take.py <take> -o /tmp/take.csv --step 20
@@ -159,7 +160,7 @@ def main() -> int:
             task = c.read(0x1000, 0x40)
             area8d = head[0x8D - 0x60]
             out.append(",".join(str(v) for v in (
-                g, area8d, area8d // 2, head[0x62 - 0x60], task[5], task[6],
+                g, area8d, area8d // 2, task[0x62], task[5], task[6],
                 round(fx24(task, 0x30), 1), round(fx24(task, 0x33), 1),
                 int.from_bytes(head[0x8A - 0x60:0x8C - 0x60], "little"),
                 head[0x8C - 0x60])))

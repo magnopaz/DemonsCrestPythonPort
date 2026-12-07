@@ -146,3 +146,14 @@ Não é um port. Nenhuma AI foi transcrita nesta sessão — o censo mediu o tra
 e mostrou que a história de "20 espécies em 3–5 sessões" depende de portar
 primeiro os helpers partilhados (§4); sem eles, cada espécie é uma máquina de
 estados isolada. O primeiro alvo é o `$9B`, seguido do `$68`/`$B0`.
+
+## 8. Actualização 2026-12-06: `$05` é a chama da área 7
+
+O `$05` (2 registos, 1 área) é a **chama/luz** da área 7, não um walker: o
+init `$82:91DD` incrementa `$1D53` e o update `$82:9241` decrementa-o quando
+expira. A take completa mede a contagem a 2–5, a cor de color math a subir de
+0 a `$1EF` em 300 frames quando fica 0, e os dois registos em `(120,136)` /
+`(184,136)` são os braseiros. O port tem o ciclo de luz e o relight por
+fireball (`docs/DARK_ROOM.md`); o `$1D` (fantasma) e o `$73` (morcego) são os
+inimigos que a take mostra a aparecer no escuro, mas as máquinas de estados
+continuam por portar.

@@ -407,6 +407,18 @@ def _species_tint(obj):
     return tint
 
 
+def _draw_light_flame(x: float, y: float, timer: int) -> None:
+    """The $05 light source: a small two-tone flame until its art is baked."""
+    flicker = (timer // 4) % 3
+    cx = lround(x)
+    cy = lround(y)
+    rl.DrawRectangle(cx - 2, cy - 9 - flicker, 4, 9 + flicker,
+                     rl.rgb(250, 120, 24))
+    rl.DrawRectangle(cx - 1, cy - 6 - flicker, 2, 7 + flicker,
+                     rl.rgb(255, 232, 90))
+    rl.DrawCircle(cx, cy - 10 - flicker, 2.0, rl.rgb(255, 180, 40))
+
+
 def _draw_objects(assets, camera, objects) -> None:
     if "DC_NO_OBJ" in os.environ:
         return
@@ -416,6 +428,10 @@ def _draw_objects(assets, camera, objects) -> None:
             continue
         x = o.x_fx / 256.0 - camera.x
         y = o.y_fx / 256.0 - camera.y
+
+        if o.species == 0x05:
+            _draw_light_flame(x, y, o.timer)
+            continue
 
         if o.type == LEVEL_OBJECT_UNKNOWN:
             # Pooled species with a partial handler (the pit boss trio): keep
@@ -614,11 +630,17 @@ def _draw_hud(assets, player) -> None:
 
 
 _fade = 0.0
+_darkness = 0.0
 
 
 def render_set_fade(alpha: float) -> None:
     global _fade
     _fade = alpha
+
+
+def render_set_darkness(level: float) -> None:
+    global _darkness
+    _darkness = max(0.0, min(1.0, level))
 
 
 def render_draw_fade() -> None:
@@ -667,6 +689,9 @@ def render_game(assets, level, camera, player, projectiles, objects,
     _decor_visible = 0
     _decor_clock += 1
     for index, o in enumerate(level.objects):
+        if o.species == 0x05:
+            # The dark-room flame is pooled and drawn by _draw_objects.
+            continue
         if o.species in (0x69, 0x6B, 0x6C):
             # The pit boss trio is pooled by objects_init: the handler owns
             # the live position, so the static record is not drawn here.
@@ -718,6 +743,12 @@ def render_game(assets, level, camera, player, projectiles, objects,
     _draw_player(assets, level, camera, player)
     _draw_objects(assets, camera, objects)
     _draw_projectiles(assets, camera, projectiles)
+    if _darkness > 0.0:
+        # The ROM darkens area 7 with subtractive color math up to fixed
+        # colour $1EF (15/31 per channel, about 48% black).  The port has no
+        # per-layer colour math, so a world overlay is the first pass.
+        alpha = int(_darkness * 0.48 * 255.0)
+        rl.DrawRectangle(0, 0, 256, 224, rl.rgb(0, 0, 0, alpha))
     if show_hud:
         _draw_hud(assets, player)
 

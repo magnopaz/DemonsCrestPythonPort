@@ -40,6 +40,16 @@ HEART_BOUNCE_STEP = 0x0100
 URN_HALF = 8.0
 HEART_HALF = 8.0
 
+# Species $05 is the dark-room flame (`docs/DARK_ROOM.md`).  Its ROM init
+# increments $1D53 and its update decrements it when the flame expires; that
+# counter is the room's light count.  The port keeps the same lifetime shape
+# but does not spawn the four ember children until their offsets are measured.
+LIGHT_SPECIES = 0x05
+LIGHT_LIFETIME = 240
+LIGHT_FLAGS = 0x52
+RELIGHT_RADIUS_X = 20.0
+RELIGHT_RADIUS_Y = 26.0
+
 _ATOF_RE = re.compile(
     r"[ \t\n\r\v\f]*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)")
 
@@ -131,6 +141,7 @@ class ObjectPool:
         self.last_fire_piece = 0
         self.last_talisman = 0  # 1..4 = Buster/Tornado/Claw/Demon Fire
         self.sfx_queue: list[int] = []  # authored sounds to play this frame
+        self.light_count = 0  # live $05 flames ($1D53): dark-room light
 
 
 # --------------------------------------------------------------------------
@@ -252,6 +263,81 @@ def _spawn_urn(pool: ObjectPool, src) -> None:
     o.origin_y_fx = o.y_fx
     o.hp = 1
     o.max_hp = 1
+
+
+def _spawn_light(pool: ObjectPool, src) -> None:
+    """Spawn one $05 flame at a brazier/light spot.
+
+    The ROM's $82:91DD init sets flags $50, HP 1 and raises $1D53; the live
+    trace shows flags $52 and a 0xA4-frame $38 timer.  The flame is a light
+    source, so it is damage 0 and its update never reaches the contact tail.
+    """
+    o = _alloc(pool)
+    if o is None:
+        return
+    _reset_object(o)
+    o.active = True
+    o.type = OBJECT_ENEMY
+    o.species = LIGHT_SPECIES
+    o.flags = LIGHT_FLAGS
+    o.x_fx = float_to_fx(src.x)
+    o.y_fx = float_to_fx(src.y)
+    o.origin_x_fx = o.x_fx
+    o.origin_y_fx = o.y_fx
+    o.hp = 1
+    o.max_hp = 1
+    o.damage = 0
+    o.state = 0
+
+
+def _light_update(o: Object) -> None:
+    """$82:9241's lifetime half: count down and expire, no contact damage."""
+    o.timer += 1
+    if o.timer >= LIGHT_LIFETIME:
+        o.active = False
+
+
+def _has_light_near(pool: ObjectPool, x_fx: int, y_fx: int) -> bool:
+    for o in pool.slots:
+        if o.active and o.species == LIGHT_SPECIES:
+            if abs(o.x_fx - x_fx) < 8 * FX_ONE and \
+                    abs(o.y_fx - y_fx) < 8 * FX_ONE:
+                return True
+    return False
+
+
+def objects_relight(pool: ObjectPool, level, projectiles) -> None:
+    """Let a fireball relight a dark-room brazier.
+
+    In the measured take the two $05 records are the brazier light spots at
+    (120,136) and (184,136).  When their flame expires the room darkens; the
+    player's fire is what brings it back.  The exact ROM trigger is still
+    unmeasured, so the port uses the fireball's occasional-hit box against the
+    record position and consumes that shot.
+    """
+    for p in projectiles.slots:
+        if not p.active:
+            continue
+        px = fx_to_float(p.x_fx)
+        py = fx_to_float(p.y_fx)
+        for src in getattr(level, "objects", None) or []:
+            if src.species != LIGHT_SPECIES:
+                continue
+            if abs(px - src.x) > RELIGHT_RADIUS_X or \
+                    abs(py - src.y) > RELIGHT_RADIUS_Y:
+                continue
+            x_fx = float_to_fx(src.x)
+            y_fx = float_to_fx(src.y)
+            if _has_light_near(pool, x_fx, y_fx):
+                continue
+            _spawn_light(pool, src)
+            p.active = False
+            break
+
+
+def _count_lights(pool: ObjectPool) -> int:
+    return sum(1 for o in pool.slots
+               if o.active and o.species == LIGHT_SPECIES)
 
 
 def _spawn_pickup(pool: ObjectPool, x: float, bottom_y: float) -> None:
@@ -615,6 +701,7 @@ def objects_init(pool: ObjectPool, level) -> None:
     pool.last_fire_piece = 0
     pool.last_talisman = 0
     pool.sfx_queue = []
+    pool.light_count = 0
     pool.boss_phase = 1
     pool.boss_killed_species = -1
     pool.belth_spawned = False
@@ -678,6 +765,10 @@ def objects_init(pool: ObjectPool, level) -> None:
             # enemy (player-shaped art) and must enter the pool for its
             # proximity trigger to run.
             _spawn_enemy(pool, src)
+        elif src.type == LEVEL_OBJECT_UNKNOWN and \
+                src.species == LIGHT_SPECIES:
+            # $05 is the dark room's flame/light source; see docs/DARK_ROOM.md.
+            _spawn_light(pool, src)
         elif src.type == LEVEL_OBJECT_UNKNOWN and \
                 src.species in (PIT_CORE_SPECIES, PIT_BODY_SPECIES,
                                 PIT_EYE_SPECIES):
@@ -2544,6 +2635,10 @@ def objects_update(pool: ObjectPool, level, player) -> None:
             o.timer += 1
             continue  # talkable but inert
 
+        if o.species == LIGHT_SPECIES:
+            _light_update(o)
+            continue
+
         if o.species in (PIT_CORE_SPECIES, PIT_BODY_SPECIES, PIT_EYE_SPECIES):
             _update_pit_boss(pool, o, player)
             continue
@@ -3319,6 +3414,8 @@ def objects_update(pool: ObjectPool, level, player) -> None:
             player.gold += 10
             o.active = False
             pool.events |= OBJECT_EVENT_PICKUP
+
+    pool.light_count = _count_lights(pool)
 
 
 def objects_check_projectiles(pool: ObjectPool, projectiles, player=None) -> None:
