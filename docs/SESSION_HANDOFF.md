@@ -1303,6 +1303,13 @@ formato corrigido, mas o replay desde o boot mostra `$0086=0` e `$008D=0` do
 frame 840 até ao fim, sem HUD; é o attract/intro (dragão esqueleto em g7000,
 outra cena em g19500). Não serve para a área 7 nem para o boss.
 
+**Causa:** no menu da title screen (g800, `docs/level2a_title.png`) a take
+carrega START em g808 **sem mover o cursor**: escolheu `START` (new game), não
+`CONTINUE`. A take antiga válida move para a direita em g818 e só carrega START
+em g837, entrando no password. O log não tem inputs de password; o replay é
+fiel. Para a próxima: escolher CONTINUE (RIGHT/DOWN) antes do START, ou usar
+save/savestate (e guardar o `.sav`).
+
 `scan_take.py`: task lida com 0x80 bytes (o HP `$1062` precisa de 0x63),
 CSV parcial quando o replay fecha no último frame, e aviso quando só aparecem
 ids de boot/menu. Ver `docs/TAKES.md` §10. Para a próxima take: HUD visível,

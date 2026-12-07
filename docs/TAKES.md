@@ -447,10 +447,19 @@ a ser conduzido pelo script. Não há HUD nem controlo; os A/B/Y depois do frame
 1000 não cancelam o demo (só START cancela). Por isso esta take não serve para
 medir a área 7 nem o boss.
 
-Para a próxima: gravar com o HUD visível e o Firebrand controlável; confirmar
-com `scan_take.py` que aparece pelo menos a área 4/5/6/7. Se a sessão vier de
-um **savestate**, é preciso guardar o `.sav` também — o `input_log` sozinho não
-recria o estado carregado.
+**Causa (não é o gravador):** o menu da title screen em g800 é
+`START  CONTINUE  OPTIONS` (`docs/level2a_title.png`). A take carrega START em
+g808 sem nenhum RIGHT/LEFT antes: seleccionou **START = new game**, não
+CONTINUE. A take antiga válida faz diferente — RIGHT em g818 (move para
+CONTINUE) e só depois START em g837, e é aí que entra no password/mapa. O log
+de `level2a` não tem nenhuma entrada de password (nem área 164), por isso o
+replay é fiel e cai no intro do new game.
+
+Para a próxima: no menu da title, escolher **CONTINUE** (RIGHT/DOWN antes do
+START) e entrar no password, ou carregar o save; gravar com o HUD visível e o
+Firebrand controlável. Confirmar com `scan_take.py` que aparece pelo menos a
+área 4/5/6/7. Se a sessão vier de um **savestate**, é preciso guardar o `.sav`
+também — o `input_log` sozinho não recria o estado carregado.
 
 O `scan_take.py` ganhou um aviso quando só vê ids de boot/menu e passou a
 guardar o CSV parcial quando o replay fecha o emulador no último frame.
