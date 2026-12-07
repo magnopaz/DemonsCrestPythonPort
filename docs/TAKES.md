@@ -463,3 +463,11 @@ também — o `input_log` sozinho não recria o estado carregado.
 
 O `scan_take.py` ganhou um aviso quando só vê ids de boot/menu e passou a
 guardar o CSV parcial quando o replay fecha o emulador no último frame.
+
+### Teste `right` (2026-12-06)
+
+`captures/right/rec_20261206_224754`, 1 337 frames no formato novo. RIGHT em
+g791; área 160 em g520 e **área 164 (password)** em g1120. A captura em g1330
+mostra o grelha 4×4 do password. O teste do menu passou, mas a take acaba no
+password — ainda não tem level 2 nem boss. Para a próxima é só continuar a
+partir daí.
