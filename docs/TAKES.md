@@ -426,3 +426,31 @@ do Water form sem dano de água.
 **Correcção do HP:** o HP de jogo é `$1062`; `$0062` lê 0 em gameplay normal.
 O `scan_take.py` passou a usar `task[0x62]` (o CSV antigo tinha a coluna `hp`
 sempre a 0). O `docs/DARK_ROOM.md` §1 tem a tabela.
+
+## 10. A take `level2a` não é gameplay (2026-12-06)
+
+`captures/level2a/rec_20261206_215645`, 20 181 frames, já no formato novo
+(`frame=gframe`, `active=3`). O replay desde o boot mostra que ela **não é uma
+partida jogável**:
+
+| frame | `$0086` | `$008D` | ecrã |
+|---|---|---|---|
+| 900 | 255 | 0 | transição |
+| 1000 | 0 | 0 | sala escura, sem HUD |
+| 3000 | 0 | 0 | idem, fundo a mudar |
+| 7000 | 0 | 0 | dragão esqueleto ao fundo |
+| 19500 | 0 | 0 | outra cena de castelo |
+
+`$0086` é o modo de jogo; no jogo a sério é 14 (`GameMode14_InLevel`). Aqui
+fica 0 e `$008D` nunca sai de 0: é o **attract/intro**, com o actor do jogador
+a ser conduzido pelo script. Não há HUD nem controlo; os A/B/Y depois do frame
+1000 não cancelam o demo (só START cancela). Por isso esta take não serve para
+medir a área 7 nem o boss.
+
+Para a próxima: gravar com o HUD visível e o Firebrand controlável; confirmar
+com `scan_take.py` que aparece pelo menos a área 4/5/6/7. Se a sessão vier de
+um **savestate**, é preciso guardar o `.sav` também — o `input_log` sozinho não
+recria o estado carregado.
+
+O `scan_take.py` ganhou um aviso quando só vê ids de boot/menu e passou a
+guardar o CSV parcial quando o replay fecha o emulador no último frame.

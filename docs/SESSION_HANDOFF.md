@@ -1294,3 +1294,17 @@ take completa antiga do estágio II.
   1/300 por frame, overlay de 48% e `tools/check_dark_room.py` na regressão.
   `docs/DARK_ROOM.md` tem tabelas, screenshots e o que falta (filhos `$CAE7`,
   máquinas do `$1D`/`$73`/arte).
+
+
+## Take `level2a`: attract/intro, não gameplay (2026-12-06)
+
+A take nova (`captures/level2a/rec_20261206_215645`, 20 181 frames) está no
+formato corrigido, mas o replay desde o boot mostra `$0086=0` e `$008D=0` do
+frame 840 até ao fim, sem HUD; é o attract/intro (dragão esqueleto em g7000,
+outra cena em g19500). Não serve para a área 7 nem para o boss.
+
+`scan_take.py`: task lida com 0x80 bytes (o HP `$1062` precisa de 0x63),
+CSV parcial quando o replay fecha no último frame, e aviso quando só aparecem
+ids de boot/menu. Ver `docs/TAKES.md` §10. Para a próxima take: HUD visível,
+jogador controlável, e guardar o savestate se a sessão vier de um estado
+carregado.

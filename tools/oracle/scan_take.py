@@ -154,11 +154,27 @@ def main() -> int:
         c.run_to(1)   # WRAM does not exist before the first guest frame
         out = ["gframe,area8d,area,hp,state,sub,x,y,cam_x,cam_y"]
         prev = None
-        for g in range(1, last + 1, args.step):
+        areas = set()
+        # Frame 1 can run before WRAM is addressable (read_ram returns an empty
+        # buffer); start at frame 2 so the first sample always has a task.
+        for g in range(max(2, args.step), last + 1, args.step):
             c.run_to(g)
-            head = c.read(0x0060, 0x100)   # HP at $0062, area at $008D, camera
-            task = c.read(0x1000, 0x40)
+            try:
+                head = c.read(0x0060, 0x100)   # HP at $0062, area at $008D, camera
+                task = c.read(0x1000, 0x80)
+            except RuntimeError as exc:
+                # The replay closes the emulator after its last sample; keep
+                # the samples already collected instead of losing the scan.
+                print(f"scan_take: stopping at {g}: {exc}", flush=True)
+                break
+            if len(head) < 0x8E - 0x60 or len(task) < 0x63:
+                if os.environ.get("SCAN_DEBUG"):
+                    print(f"scan_take: empty sample at {g} "
+                          f"(frame {c.frame()}, head {len(head)}, "
+                          f"task {len(task)})", flush=True)
+                continue
             area8d = head[0x8D - 0x60]
+            areas.add(area8d)
             out.append(",".join(str(v) for v in (
                 g, area8d, area8d // 2, task[0x62], task[5], task[6],
                 round(fx24(task, 0x30), 1), round(fx24(task, 0x33), 1),
@@ -169,6 +185,11 @@ def main() -> int:
                       f"({fx24(task, 0x30):.0f},{fx24(task, 0x33):.0f})", flush=True)
                 prev = area8d
         args.out.write_text("\n".join(out) + "\n")
+        if not any(a not in (0, 160, 164, 188) for a in areas):
+            print("scan_take: WARNING no gameplay area was seen (only "
+                  f"boot/menu ids {sorted(areas)}); the take may be attract/"
+                  "intro or may start from a savestate, not from boot",
+                  flush=True)
         print(f"scan_take: {len(out) - 1} samples -> {args.out}")
         return 0
     finally:
