@@ -471,3 +471,30 @@ g791; área 160 em g520 e **área 164 (password)** em g1120. A captura em g1330
 mostra o grelha 4×4 do password. O teste do menu passou, mas a take acaba no
 password — ainda não tem level 2 nem boss. Para a próxima é só continuar a
 partir daí.
+
+## 11. Take `level2_again`: gameplay real, mas morreu na área 6 (2026-12-06)
+
+`captures/level2_again/rec_20261206_225136`, 17 356 frames, formato novo.
+Agora o menu está certo: RIGHT em g781 e START em g810; password em g840,
+mapa em g3200, área 4 em g3680. A rota medida:
+
+| frames | área | nota |
+|---|---|---|
+| 840–3180 | password | |
+| 3200 | mapa | |
+| 3680 | **4** | avenida |
+| 5260 | **5** | reservatório, x≈998 |
+| 7140 | **6** | catacumbas, x≈1901 |
+| 12900 | 6 | state 16.6 (morte), x436,y652 |
+| 13060–13860 | mapa | continue/select stage |
+| 13860–14300 | 4 | nova tentativa; sai pela esquerda |
+| 14620–16880 | 4 → mapa | repete a saída esquerda |
+| 17340 | mapa | fim |
+
+A morte em (436,652) é antes da saída da área 6, que fica em **(432,856) e
+exige UP**. `docs/area6_route.png` marca spawn, morte e saída. A take não
+chega à área 7 nem ao boss.
+
+**Rota para a próxima:** área 4 → direita (x1008) → área 5 → direita até
+(1896,264) + UP → área 6 → **descer** até (432,856) + UP → área 7 → direita
+até (976,136) + UP → área 8 (boss). Evitar os poços da área 6.

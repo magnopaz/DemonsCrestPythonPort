@@ -1315,3 +1315,15 @@ CSV parcial quando o replay fecha no último frame, e aviso quando só aparecem
 ids de boot/menu. Ver `docs/TAKES.md` §10. Para a próxima take: HUD visível,
 jogador controlável, e guardar o savestate se a sessão vier de um estado
 carregado.
+
+
+## Take `level2_again`: route to area 6, death before area 7 (2026-12-06)
+
+`captures/level2_again/rec_20261206_225136` (17 356 frames) confirma o menu
+certo (RIGHT g781, START g810) e entra no nível: password 840–3180, mapa
+3200, área 4 3680, área 5 5260, área 6 7140. Morre em (436,652) com state
+16.6 antes da porta da área 7 em (432,856); depois volta ao mapa e repete a
+saída esquerda da área 4. Não há área 7 nem boss.
+
+`docs/area6_route.png` tem spawn/morte/saída; a rota para a próxima take está
+em `docs/TAKES.md` §11. Nenhuma alteração de código foi necessária.
