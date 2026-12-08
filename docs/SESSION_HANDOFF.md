@@ -1327,3 +1327,17 @@ boss da área 8 em g11640. Não há morte.
 
 `docs/area6_route.png` tem spawn/saída; a rota e a prova do shift estão em
 `docs/TAKES.md` §11/§12.
+
+
+## Stage 1 e auditoria das takes antigas (2026-12-07)
+
+Nova take `stage1/rec_20261207_230457` (20 481 frames, gframe 0) faz o stage 1
+completo: title 560, coliseu 860, área 17 4340, cemitério 6520, slope 12140,
+abyss 14320, mapa 20320. Confirma o gravador corrigido.
+
+A take antiga `rec_stage1_trace/rec_20261102_193944` (20 667 frames,
+`gframe=1`) é válida, mas o raw replay parava na área 3. Com `--shift -1`
+chega à área 3 em 14460 e ao **mapa em 20400**. Ou seja: a captura antiga não
+estava errada, o replay é que estava um frame tarde. Todas as takes anteriores
+ao alinhamento precisam de `--shift -1`; as transições iniciais deslocam
+exactamente um frame. Ver `docs/TAKES.md` §14.

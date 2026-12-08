@@ -560,3 +560,43 @@ visibilidade e um chase/contacto primeiro (`_dark_enemy_update`,
 Para replay com objetos/PPU, usar o save state e `--shift -1`. O
 `input_log` sozinho não recria o estado inicial (começa em 22 597, não no
 boot).
+
+## 14. Stage 1 inteiro: nova take e auditoria da antiga (2026-12-07)
+
+Nova: `captures/stage1/rec_20261207_230457`, 20 481 frames, formato já
+corrigido (**gframe 0**, frame0). Rota completa (passo 20):
+
+| gframe | área |
+|---|---|
+| 560 | 80 (title/menu) |
+| 860 | 0 (coliseu/Somulo) |
+| 4340 | 17 (segundo coliseu) |
+| 6520 | 1 (murkland cemetery) |
+| 12140 | 2 (slope) |
+| 14320 | 3 (abyss/Arma) |
+| 20320 | **94 (mapa)** |
+| 20480 | fim |
+
+Antiga: `rec_stage1_trace/rec_20261102_193944`, 20 667 frames, formato antigo
+(`frame=0,gframe=1`), logo **um frame atrasada**. O replay raw que estava na
+documentação termina na área 3 (não chega ao mapa). Com `--shift -1` a mesma
+take chega ao mapa:
+
+| gframe | área |
+|---|---|
+| 620 | 80 |
+| 1140 | 0 |
+| 4640 | 17 |
+| 6760 | 1 |
+| 12080 | 2 |
+| 14460 | 3 |
+| **20400** | **94 (mapa)** |
+| 20660 | fim |
+
+As primeiras transições deslocam exactamente −1 frame; a área 3 varia 21
+frames por RNG/input, mas a take antiga **não estava incompleta**: o replay é
+que estava um frame tarde. Conclusão: a captura antiga é válida; só precisa
+de `--shift -1` para replay exacto. Isto aplica-se a todas as takes anteriores
+ao commit de alinhamento (`46eef8f`). Route/object samples continuam úteis;
+conclusões que dependiam de timing de input (como a “morte” da
+`level2_again`) não.
