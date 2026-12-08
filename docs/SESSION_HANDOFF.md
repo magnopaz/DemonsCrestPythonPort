@@ -1341,3 +1341,13 @@ chega à área 3 em 14460 e ao **mapa em 20400**. Ou seja: a captura antiga não
 estava errada, o replay é que estava um frame tarde. Todas as takes anteriores
 ao alinhamento precisam de `--shift -1`; as transições iniciais deslocam
 exactamente um frame. Ver `docs/TAKES.md` §14.
+
+
+## Trace do Arma na take stage1 nova (2026-12-07)
+
+`trace_stage replay` de g14000–20480 (passo 20) na take stage1 corrigida:
+estados `$A5` vistos 0/2/4/6/8/12/18; o 18 aparece em g18440 e g18840 e volta
+a 2/12. 16/20/22 não aparecem nesta luta. O state 8 fica com y negativo no
+fim, provável fuga/saída; não copiar sem `$1DD2/$1DCE`. Documentado em
+`docs/ARMA_AI.md`; não se portou nada novo para não inventar a fase não
+exercitada.

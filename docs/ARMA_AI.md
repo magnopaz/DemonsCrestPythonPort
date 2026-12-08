@@ -185,3 +185,15 @@ What is not yet known: whether that loop is the "he has taken enough hits and
 is about to leave" behaviour, a damage-stagger loop, or a different attack the
 port has not seen. The port does not model `$1DCE`; its Arma runs the early
 chain and leaves when `hp` reaches 0.
+
+## Traço da take nova de stage 1 (2026-12-07)
+
+A take `stage1/rec_20261207_230457` (formato corrigido, sem shift) foi
+amostrada de g14000 a g20480, passo 20 (`trace_stage.py replay --objects`).
+Estados do `$A5` observados: **0, 2, 4, 6, 8, 12, 18**. O **18** aparece
+transitoriamente em g18440 e g18840 (um sample; volta a 2/12), pelo que a
+cadeia real do início da luta inclui o stop de 18 e não só 10→12→14 do port.
+**16, 20 e 22 não aparecem nesta luta**; continuam por medir noutra take/fase.
+O `$A5` fica em state 8 com y negativo no fim (g19740+), provavelmente já na
+saída/fuga; o port não deve copiar esse valor sem o contexto do latch
+`$1DD2/$1DCE`.
