@@ -40,7 +40,8 @@ from dcpy import game as G  # noqa: E402
 from dcpy.consts import LEVEL_OBJECT_UNKNOWN  # noqa: E402
 from dcpy.object import (LIGHT_LIFETIME, LIGHT_SPECIES, ObjectPool,  # noqa: E402
                          _count_lights, _spawn_light, objects_init,
-                         objects_relight, objects_update)
+                         objects_light_from_fire, objects_relight,
+                         objects_update)
 
 AREA = 7
 FRAMES = 700
@@ -104,6 +105,12 @@ def unit_pass() -> list[str]:
         errors.append("the already-lit brazier was lit twice")
     if not proj.active:
         errors.append("a shot at an already-lit brazier was consumed")
+
+    # A fire shot in the dark room also creates a light at its own position.
+    if not objects_light_from_fire(pool, 300.0, 100.0):
+        errors.append("the fire shot did not create a light")
+    if _count_lights(pool) != 2:
+        errors.append(f"after fire light {_count_lights(pool)} flames, want 2")
 
     # Darkness ramp: 300 frames from 0 to 1 with no flame, and back with one.
     for o in pool.slots:

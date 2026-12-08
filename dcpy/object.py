@@ -429,6 +429,25 @@ def _count_lights(pool: ObjectPool) -> int:
                if o.active and o.species == LIGHT_SPECIES)
 
 
+def objects_light_from_fire(pool: ObjectPool, x: float, y: float) -> bool:
+    """A fire shot in the dark room becomes a short-lived $05 light.
+
+    The dark_place trace shows a fire shot creating a cluster of $05 records
+    around the projectile, not only at the two braziers: the room brightens
+    wherever Firebrand shoots.  Keep the cluster simple and avoid stacking a
+    new flame on every held-shot frame.
+    """
+    x_fx = float_to_fx(x)
+    y_fx = float_to_fx(y)
+    for o in pool.slots:
+        if o.active and o.species == LIGHT_SPECIES and \
+                abs(o.x_fx - x_fx) < 30 * FX_ONE and \
+                abs(o.y_fx - y_fx) < 30 * FX_ONE:
+            return False
+    _spawn_light(pool, SimpleNamespace(x=x, y=y))
+    return True
+
+
 
 def _spawn_pickup(pool: ObjectPool, x: float, bottom_y: float) -> None:
     o = _alloc(pool)

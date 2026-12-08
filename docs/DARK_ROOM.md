@@ -95,7 +95,8 @@ So the measured rule is **dark -> bats, light -> ghost**, as in the user note.
 
 * `dcpy/object.py`: `LIGHT_SPECIES = 0x05`, `_spawn_light`, `_light_update`
   (240-frame slice), `_count_lights`, `objects_relight` (fireball at a brazier
-  respawns its flame and consumes the shot).
+  respawns its flame and consumes the shot) and `objects_light_from_fire` (a
+  fire shot in the dark room creates a short-lived light at the player).
 * `dcpy/game.py`: `game.darkness` ramps at 1/300 per frame toward 0 with a
   live `$05` flame and toward 1 with none; area 7 (or `DC_DARK_ROOM=1`) only.
 * `dcpy/render.py`: a world overlay up to 48% black (the ROM's `$1EF` fixed
