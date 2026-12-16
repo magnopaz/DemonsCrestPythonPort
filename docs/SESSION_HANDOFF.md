@@ -1397,3 +1397,40 @@ OAM/CGRAM/VRAM com a câmara WRAM `$00C0/$00C4`):
   estados vizinhos), as poses de viragem do `$1D` para lá da primeira (o take
   corta-as fora do ecrã) e a arte do `$05` no variante de fogo (`$0A=$60`) se
   diferir do braseiro.
+
+
+## Espécies: `$61` mímico — sub-máquinas de ataque e animação (2026-12-15)
+
+A máquina completa do `$61` (`$83:9BFF` primário, `$83:9D3F` secundário,
+init `$83:9BD3`) foi transcrita de `disasm_range.py` e dos scripts de animação
+da área 6 em `captures/rooms/save6b/wram.bin`:
+
+- **estado 0**: `$28=$DB62`, `$809E7F` (espelho para o jogador); se `$3C`
+  (alerta) está setado escolhe o próximo ataque por `$3B` (2→estado2, 4→
+  `$3B=2`+estado4, outro→RNG `$BC904B & 7` em `$DB8D`); senão conta `$38`
+  (0x3C), e com `$38=0` chama `$809CA4` com `$81:DB5E` **em y−15**; no
+  acerto `$05=$03` (variante da sala 2/4/6).
+- **estado 2** (`$9C6C`): sub0 -> `$06=2`, anim 6; sub2 espera o cursor de
+  animação `$0F==$0C` (15 ticks desde o reset no script da área 6:
+  4+1+4+1+4+1), depois `$39=1`, `$00|=$20`, `$2C=0x3C` (ou se `$3C` alerta:
+  limpa `$3C`, `$39=8`) e `$06=4`; sub4 conta `$39`, ao zero `$06=6`, anim 8,
+  `$39=0x13`; sub6 ao zero anim 0, `$05=0`, `$06=0`, `$38=0x3C`.
+- **estado 4** (`$9CD5`): sub0 -> anim 2, `$39=0x26`, `$06=2`; sub2 ao zero
+  `$06=4`, anim 4, `$39=0x17`; sub4 ao zero limpa `$3C` e termina como o
+  sub6 do estado 2.
+- **estado 6** (`$9D0A`): um sorteio `$BC904B & 7` na tabela `$DB8D`
+  `(2,4,4,2,4,2,4,2)` -> `$05=2` ou 4.
+- **animação/secundário** (`$9D3F`, `$9D17`, `$80F83D`): tick por frame com
+  salto `00 nn` (alvo nn*2 bytes, ex. anim 6 salta para offset `$0C`), reset
+  `$80F81D` nos estados; o render do port usa `o.anim_id` (0/2/4/6/8 =
+  idle/jump/fall/attack/flying) e `o.anim_phase` como tempo desde o reset.
+  O port guarda `$38` em `o.hops`, `$39` em `o.burst`, `$3B` em `o.phase`,
+  `$3C` em `o.spit_cd`, `$00 bit5/$2C` em `o.attack_flag/o.attack_timer`,
+  e os campos `o.anim_id/o.anim_subtimer/o.anim_cursor`.
+- **Checkers:** `tools/check_mimic.py` foi rescrito: init/probe y−15, flag
+  $20/$2C no cursor $0C, hold 1/8, recuperação $13, variante 4 $26+$17,
+  estado 6 RNG, alerta `$3C`, cooldown exato e runtime da área 6.
+- **Por fazer:** o probe de contacto `$80A0F4`/`$A10F` usa a caixa de 4 bytes
+  por frame de animação em `$81:DB62`/`$DBA7`; o port ainda usa a cauda
+  genérica de contacto 14×18 e não aplica a caixa por frame. Também falta
+  `$9D6F`/aux (espécie `$62`?), se for usado pela morte/reação.

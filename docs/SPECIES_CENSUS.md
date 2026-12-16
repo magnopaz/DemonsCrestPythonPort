@@ -125,12 +125,15 @@ no script.
    com flags 0 e desaparece com `--flags 0x84`; precisa do contexto da sala.
 3. `$63` (35, 3 estados, arte pronta) — primeiro inimigo "de verdade".
 4. `$06` (16, 3), `$30` (12, 4), `$61` (10, 4, arte pronta). **`$61`
-   parcial (2026-12-06):** trigger de proximidade `$809CA4` (64×64), flags
-   2/4/6 e cooldown 0x3C portados; o render usa os clips do player (os ids
-   6/8/2/0 = `ANIM_ATTACK/FLYING/JUMP/IDLE`), screenshot em
-   `docs/mimic_area6.png`. `check_mimic.py` cobre o reveal/cooldown; o dano
-   do ataque (`$20`/`$2C`) e as sub-máquinas `$9C71/$9CD5/$9D0A` ficam para a
-   próxima sessão.
+   completo nas sub-máquinas (2026-12-15):** trigger de proximidade
+   `$809CA4` (`$81:DB5E` 64×64 com origem em y−15), variantes 2/4/6, cooldown
+   `$38=0x3C`, alerta `$3C`, sub-máquinas `$9C71/$9CD5/$9D0A` (anim 6 até ao
+   cursor `$0C`, flag `$00|=$20` e `$2C=$3C`, hold 1/8 frames, recup. anim 8
+   `$13`, variante 4 anim 2 `$26` + anim 4 `$17`, estado 6 sorteia 2/4 de
+   `$DB8D`) e animação `$80F83D`/`$9D17` a partir dos scripts da área 6; o
+   render usa `o.anim_id` (0/2/4/6/8 = idle/jump/fall/attack/flying).
+   `check_mimic.py` cobre tudo; falta só portar o probe de contacto
+   `$80A0F4`/`$A10F` por caixa de frame (o port usa a cauda genérica).
 5. `$79`/`$73`/`$71`/`$65`/`$93`/`$12` (5 estados cada).
 6. `$50`/`$20` (10 estados) e `$9C` (5) por último: são as máquinas maiores.
 

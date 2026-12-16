@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
-"""Species $61 — the player-shaped mimic's reveal/cooldown slice.
+"""Species $61 — the player-shaped mimic state machines and animation.
 
-The ROM update starts at $83:9BFF.  State 0 sets `+$28 = $DB62`, and if a
-`$3C` flag is set it runs the attack variants; otherwise it counts `$38`,
-probes the player with `$809CA4`/record `$81:DB5E` (64x64), and on a hit sets
-the state to the room record's flags (`$05 = $03`, values 2/4/6).  The state
-handlers at $9C6C/$9CD5/$9D0A run per-variant animation sub-machines; those
-are not ported yet.
+The ROM update starts at $83:9BFF (states 2/4/6 dispatch at $9C6C/$9CD5/$9D0A)
+with secondary $83:9D3F ticking the animation ($80F83D) and contact probe.
+State 0 probes the player with `$809CA4`/record `$81:DB5E` (64x64 at y-15);
+the record variant (`$03`) selects 2/4/6:
+  * 2: anim 6 until cursor $0C (15 ticks), then flag $00|=$20 / $2C=$3C with
+       a 1-frame hold (or 8 frames when the $3C alert was set), anim 8 for
+       $13 recovery, anim 0 -> state 0, $38=0x3C;
+  * 4: anim 2 for $26, anim 4 for $17, then the same finish;
+  * 6: one RNG ($BC904B & 7) draw into $DB8D picks state 2 or 4.
+The $3C alert also makes state 0 choose the next attack directly.
 
 This checker covers:
-  unit      spawn, idle, the 64x64 trigger, flags -> 2/4/6, the variant timer
-            and the 0x3C cooldown
-  runtime   area 6 with the player at the first mimic; the trace must show a
-            real OBJECT_ENEMY of species 97 revealing (state 2/4/6) and later
-            returning to state 0 (cooldown)
+  unit      spawn/init, 64x64 probe, exact variant timings, animation cursor
+            and clip ids, attack flag/timer, alert path, RNG state 6, cooldown
+  runtime   area 6 with the player at the first mimic; trace shows reveal
+            (2/4/6), attack sub-machines and return to state 0
 
 Exit 77 when the binary or assets are missing.
 
@@ -36,7 +39,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from dcpy.consts import OBJECT_ENEMY  # noqa: E402
-from dcpy.object import (MIMIC_ATTACK_BY_STATE, MIMIC_COOLDOWN,  # noqa: E402
+from dcpy.object import (MIMIC_ATTACK_ALERT_HOLD, MIMIC_ATTACK_FLAG,  # noqa: E402
+                         MIMIC_ATTACK_HIT_CURSOR, MIMIC_ATTACK_HOLD,
+                         MIMIC_ATTACK_RECOVER, MIMIC_ATTACK4_RECOVER,
+                         MIMIC_ATTACK4_WINDUP, MIMIC_COOLDOWN,
                          MIMIC_SPECIES, ObjectPool, _mimic_update,
                          _spawn_enemy)
 
@@ -73,6 +79,11 @@ def unit_pass() -> list[str]:
     if o.type != OBJECT_ENEMY or o.state != 0:
         errors.append(f"spawned type/state {o.type}/{o.state}, want "
                       f"{OBJECT_ENEMY}/0")
+    if o.substate != 0 or o.phase != 2 or o.hops != 0 or o.spit_cd != 0:
+        errors.append(f"spawn init sub/phase/cooldown/alert "
+                      f"{o.substate}/{o.phase}/{o.hops}/{o.spit_cd}")
+    if o.anim_id != 0 or o.anim_cursor != 0:
+        errors.append(f"spawn animation {o.anim_id}/{o.anim_cursor}, want 0/0")
     _mimic_update(pool, o, None, far)
     if o.state != 0:
         errors.append(f"the mimic revealed at 300 px (state {o.state})")
@@ -81,28 +92,147 @@ def unit_pass() -> list[str]:
     if o.state != 0:
         errors.append("the mimic revealed while the player was far")
 
-    for flags, want in ((0x82, 2), (0x84, 4), (0x86, 6)):
-        pool, o = spawn(flags)
+    # Probe origin is y-15; the 64x64 record plus the player's 11 px half
+    # height reaches y+60 (100-15+75=160): 159 hits, 160 misses.
+    pool, o = spawn(0x82)
+    _mimic_update(pool, o, None, SimpleNamespace(x=120.0, y=160.0))
+    if o.state != 0:
+        errors.append("the mimic accepted a player just outside the probe")
+    _mimic_update(pool, o, None, SimpleNamespace(x=120.0, y=159.0))
+    if o.state != 2:
+        errors.append(f"the mimic missed a player inside the probe "
+                      f"(state {o.state})")
+
+    # Variant 2: anim 6 reaches cursor $0C, attack flag $20/$2C, 1-frame hold,
+    # anim 8 recovery $13, then state 0 + 0x3C cooldown.
+    pool, o = spawn(0x82)
+    _mimic_update(pool, o, None, near)
+    if o.state != 2 or o.substate != 0:
+        errors.append(f"flags 0x82 reveal -> {o.state}/{o.substate}, want 2/0")
+    _mimic_update(pool, o, None, near)
+    if o.substate != 2 or o.anim_id != 6:
+        errors.append(f"state2 sub0 -> sub/anim {o.substate}/{o.anim_id}, "
+                      f"want 2/6")
+    frames = 0
+    while not o.attack_flag and frames < 60:
         _mimic_update(pool, o, None, near)
-        if o.state != want:
-            errors.append(f"flags {flags:#x}: state {o.state}, want {want}")
-        if o.phase != MIMIC_ATTACK_BY_STATE[want]:
-            errors.append(f"flags {flags:#x}: phase {o.phase}, want "
-                          f"{MIMIC_ATTACK_BY_STATE[want]}")
-        for _ in range(MIMIC_ATTACK_BY_STATE[want]):
-            _mimic_update(pool, o, None, near)
-        if o.state != 0 or o.phase != MIMIC_COOLDOWN:
-            errors.append(f"flags {flags:#x}: after the attack state/phase "
-                          f"{o.state}/{o.phase}, want 0/{MIMIC_COOLDOWN}")
-        # The cooldown is a timer: the player must not re-trigger it early.
-        for _ in range(MIMIC_COOLDOWN):
-            _mimic_update(pool, o, None, near)
-        if o.state != 0:
-            errors.append(f"flags {flags:#x}: re-triggered during cooldown")
+        frames += 1
+    if not o.attack_flag:
+        errors.append("state 2 never opened the attack flag")
+    elif (o.anim_cursor, o.substate, o.burst, o.attack_timer) != \
+            (MIMIC_ATTACK_HIT_CURSOR, 4, MIMIC_ATTACK_HOLD,
+             MIMIC_ATTACK_FLAG):
+        errors.append(f"attack trigger cursor/sub/burst/timer "
+                      f"{o.anim_cursor}/{o.substate}/{o.burst}/"
+                      f"{o.attack_timer}, want {MIMIC_ATTACK_HIT_CURSOR}/4/"
+                      f"{MIMIC_ATTACK_HOLD}/{MIMIC_ATTACK_FLAG}")
+    if frames != 15:
+        errors.append(f"state 2 attack trigger at {frames} updates, want 15")
+    _mimic_update(pool, o, None, near)
+    if o.substate != 6 or o.anim_id != 8 or o.burst != MIMIC_ATTACK_RECOVER:
+        errors.append(f"state2 sub4 -> sub/anim/burst "
+                      f"{o.substate}/{o.anim_id}/{o.burst}, want 6/8/"
+                      f"{MIMIC_ATTACK_RECOVER}")
+    for _ in range(MIMIC_ATTACK_RECOVER - 1):
         _mimic_update(pool, o, None, near)
-        if o.state != want:
-            errors.append(f"flags {flags:#x}: did not re-trigger after the "
-                          f"cooldown (state {o.state})")
+    if o.state != 2:
+        errors.append("state 2 finished the recovery early")
+    _mimic_update(pool, o, None, near)
+    if o.state != 0 or o.substate != 0 or o.hops != MIMIC_COOLDOWN or \
+            o.anim_id != 0:
+        errors.append(f"state2 finish -> state/sub/cooldown/anim "
+                      f"{o.state}/{o.substate}/{o.hops}/{o.anim_id}, want "
+                      f"0/0/{MIMIC_COOLDOWN}/0")
+
+    # Alert path ($3C set): state 2 clears the alert and uses an 8-frame hold
+    # without setting the attack flag.
+    pool, o = spawn(0x82)
+    _mimic_update(pool, o, None, near)
+    _mimic_update(pool, o, None, near)
+    o.spit_cd = 1
+    frames = 0
+    while o.substate != 4 and frames < 60:
+        _mimic_update(pool, o, None, near)
+        frames += 1
+    if o.substate != 4 or o.spit_cd != 0 or o.burst != MIMIC_ATTACK_ALERT_HOLD:
+        errors.append(f"alert attack -> sub/alert/burst "
+                      f"{o.substate}/{o.spit_cd}/{o.burst}, want 4/0/"
+                      f"{MIMIC_ATTACK_ALERT_HOLD}")
+    if o.attack_flag != 0 or o.attack_timer != 0:
+        errors.append("alert attack should not set the attack flag/$2C")
+
+    # Variant 4: anim 2 + $26, anim 4 + $17, finish.
+    pool, o = spawn(0x84)
+    _mimic_update(pool, o, None, near)
+    if o.state != 4 or o.substate != 0:
+        errors.append(f"flags 0x84 reveal -> {o.state}/{o.substate}, want 4/0")
+    _mimic_update(pool, o, None, near)
+    if o.substate != 2 or o.anim_id != 2 or o.burst != MIMIC_ATTACK4_WINDUP:
+        errors.append(f"state4 sub0 -> sub/anim/burst "
+                      f"{o.substate}/{o.anim_id}/{o.burst}, want 2/2/"
+                      f"{MIMIC_ATTACK4_WINDUP}")
+    for _ in range(MIMIC_ATTACK4_WINDUP - 1):
+        _mimic_update(pool, o, None, near)
+    if o.substate != 2:
+        errors.append("state 4 left windup early")
+    _mimic_update(pool, o, None, near)
+    if o.substate != 4 or o.anim_id != 4 or \
+            o.burst != MIMIC_ATTACK4_RECOVER:
+        errors.append(f"state4 sub2 -> sub/anim/burst "
+                      f"{o.substate}/{o.anim_id}/{o.burst}, want 4/4/"
+                      f"{MIMIC_ATTACK4_RECOVER}")
+    for _ in range(MIMIC_ATTACK4_RECOVER - 1):
+        _mimic_update(pool, o, None, near)
+    if o.state != 4:
+        errors.append("state 4 finished the recovery early")
+    o.spit_cd = 1
+    _mimic_update(pool, o, None, near)
+    if o.state != 0 or o.substate != 0 or o.hops != MIMIC_COOLDOWN or \
+            o.spit_cd != 0:
+        errors.append(f"state4 finish -> state/sub/cooldown/alert "
+                      f"{o.state}/{o.substate}/{o.hops}/{o.spit_cd}, want "
+                      f"0/0/{MIMIC_COOLDOWN}/0")
+
+    # Cooldown blocks a retrigger for exactly $38 frames; then the probe hits.
+    for _ in range(MIMIC_COOLDOWN):
+        _mimic_update(pool, o, None, near)
+    if o.state != 0:
+        errors.append(f"retriggered during cooldown (state {o.state})")
+    _mimic_update(pool, o, None, near)
+    if o.state != 4:
+        errors.append(f"variant 4 did not retrigger after cooldown "
+                      f"(state {o.state})")
+
+    # Variant 6: one RNG draw picks state 2 or 4; next frame enters sub 0.
+    pool, o = spawn(0x86)
+    _mimic_update(pool, o, None, near)
+    if o.state != 6:
+        errors.append(f"flags 0x86 reveal -> state {o.state}, want 6")
+    _mimic_update(pool, o, None, near)
+    picked = o.state
+    if picked not in (2, 4):
+        errors.append(f"state 6 picked state {picked}, want 2 or 4")
+    _mimic_update(pool, o, None, near)
+    if picked == 2 and (o.substate != 2 or o.anim_id != 6):
+        errors.append(f"state6->2 sub/anim {o.substate}/{o.anim_id}")
+    if picked == 4 and (o.substate != 2 or o.anim_id != 2 or
+                        o.burst != MIMIC_ATTACK4_WINDUP):
+        errors.append(f"state6->4 sub/anim/burst "
+                      f"{o.substate}/{o.anim_id}/{o.burst}")
+
+    # The $3C alert makes state 0 skip the probe/cooldown into the next attack.
+    pool, o = spawn(0x84)
+    o.spit_cd = 1
+    _mimic_update(pool, o, None, far)
+    if o.state != 4 or o.phase != 2:
+        errors.append(f"alert variant4 -> state/phase {o.state}/{o.phase}, "
+                      f"want 4/2")
+    pool, o = spawn(0x86)
+    o.spit_cd = 1
+    _mimic_update(pool, o, None, far)
+    if o.state not in (2, 4) or o.phase != 2:
+        errors.append(f"alert variant6 -> state/phase {o.state}/{o.phase}, "
+                      f"want 2/4 and phase 2")
     return errors
 
 
@@ -165,8 +295,8 @@ def main() -> int:
         for e in errors:
             print("  -", e)
         return 1
-    print("mimic: PASS (64x64 reveal, flags 2/4/6, 0x3C cooldown; "
-          "attack sub-machines pending)")
+    print("mimic: PASS (64x64 y-15 probe, variants 2/4/6, attack flags/"
+          "timers, animation cursor, alert path, RNG state 6, cooldown)")
     return 0
 
 

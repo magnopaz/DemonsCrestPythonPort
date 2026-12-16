@@ -214,11 +214,13 @@ estados, que helpers e que arte cada espécie tem. Ordem de ataque:
    regressão. O *kill a tiro* fica pendente da convenção do acerto no
    chão (§3 abaixo).
 5. `$06`, `$30`, `$61`; depois os de 5 estados; `$50`/`$20`/`$9C` no fim.
-   **`$61` parcial a 2026-12-06:** o trigger de proximidade `$809CA4`
-   (`_probe_player_box`, record `$81:DB5E` 64×64), os flags 2/4/6 e o
-   cooldown 0x3C estão portados; `tools/check_mimic.py` cobre o reveal e o
-   regresso. As sub-máquinas de ataque (`$9C71/$9CD5/$9D0A`) e a animação
-   `$DB62/$DBA7` ficam para a próxima sessão. O ogro/`$06`/`$10`/`$2C`
+   **`$61` actualizado a 2026-12-15:** além do trigger `$809CA4` (`$81:DB5E`
+   64×64 com y−15), flags 2/4/6 e cooldown 0x3C, estão portadas as
+   sub-máquinas `$9C71/$9CD5/$9D0A` (anims 6/8/2/4, flag `$20`/`$2C`, alerta
+   `$3C`, estado 6 por RNG), o tick de animação `$80F83D` com os scripts da
+   área 6 e o render por `o.anim_id`. `tools/check_mimic.py` cobre tempos,
+   cursores, flags e alerta; falta só o probe de contacto `$80A0F4` por caixa
+   de frame. Ver `docs/MIMIC_61.md`. O ogro/`$06`/`$10`/`$2C`
    leem/escrevem a task do jogador (`$1034`, `$104C`), não são walkers
    simples; o censo dos estados não conta as tabelas internas.
 

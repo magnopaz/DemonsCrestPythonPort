@@ -165,6 +165,8 @@ class Object:
         self.damage = 1  # authored contact damage
         self.attack_cd = 0  # authored attack cooldown, in frames
         self.attack_index = 0  # round-robin through authored patterns
+        self.attack_flag = 0  # $00 bit 5: enemy attack/contact flag
+        self.attack_timer = 0  # $2C: attack flag value (mimic sets 0x3C)
         self.anim_frame = 0  # $3F: animation frame (sub 18 spin target)
         self.anim_phase = 0  # $40: $CF6E animation phase
         self.anim_timer = 0  # $41: frames left in the animation phase
@@ -317,6 +319,8 @@ def _reset_object(o: Object) -> None:
     o.damage = 1
     o.attack_cd = 0
     o.attack_index = 0
+    o.attack_flag = 0
+    o.attack_timer = 0
     o.anim_frame = 0
     o.anim_phase = 0
     o.anim_timer = 0
@@ -1065,6 +1069,17 @@ def _spawn_enemy(pool: ObjectPool, src) -> None:
     o.vx_fx = 0x0080 if (src.flags & 1) else -0x0080
     o.facing = 1 if o.vx_fx >= 0 else -1
     o.attack_cd = 45 if defn is not None else 0
+    if src.species == MIMIC_SPECIES:
+        # $83:9BD3 mimic init: $3B = record variant ($03), $38 cooldown=0,
+        # $3C alert=0, animation stream 0 reset; $36 HP=2 is already set.
+        o.phase = int(o.flags) & 0x0F
+        o.substate = 0
+        o.hops = 0
+        o.spit_cd = 0
+        o.burst = 0
+        o.attack_flag = 0
+        o.attack_timer = 0
+        _mimic_anim_reset(o, 0)
 
 
 # Hostile projectile spawned by the species $67 ghoul ($82877B in the
@@ -1855,16 +1870,50 @@ OGRE_ARM_FRAMES = 40         # measured (0,2) countdown before liftoff
 OGRE_COOLDOWN = 300          # measured state-4 dwell before re-arming
 OGRE_PROBE_DROP = 104.0      # $34 + $0068: where the probe looks
 
-# Mimic ($61, update $83:9BFF, art captured as a player-shaped sheet).  State 0
-# waits for the player inside the 64x64 record $81:DB5E and then takes the
-# room record's flags as the state ($05 = $03: 2/4/6 are the three attack
-# variants).  The ROM's attack sub-machines ($9C71/$9CD5/$9D0A) and the
-# animation streams ($DB62/$DBA7) are not ported yet; the reveal, the measured
-# attack windows and the 0x3C cooldown are (docs/SPECIES_CENSUS.md).
+# Mimic ($61, update $83:9BFF, secondary $83:9D3F, init $83:9BD3).
+# State 0 waits for the player inside the 64x64 offset box $81:DB5E (object
+# y-15) and then takes the room record's variant ($03 -> $05 2/4/6).  The
+# attack variants use the player-form animation scripts selected by $0D38:
+#   state 2: sub 0 -> anim 6; sub 2 waits for animation cursor $0C (15
+#            ticks), then either sets $00|=$20 / $2C=$3C and a 1-frame hit
+#            window, or (when absorbed by the $3C alert flag) clears it and
+#            uses an 8-frame hold; sub 4 -> anim 8 + 0x13 recover; sub 6 ->
+#            anim 0, state 0, $38=0x3C.
+#   state 4: sub 0 -> anim 2 + 0x26; sub 2 -> anim 4 + 0x17; sub 4 finishes
+#            through the same anim-0/state-0/0x3C path.
+#   state 6: one RNG ($BC904B & 7) lookup into $DB8D -> state 2 or 4.
+# $9D3F ticks $80F83D every frame; $9D17 selects the per-frame 4-byte
+# contact box from $DBA7/$DB62 (the masked probe uses it in $80A0F4).
+# Animation scripts below are the area-6 table observed in
+# captures/rooms/save6b/wram.bin: byte offset -> (duration, frame), with a
+# zero duration encoding a jump to the frame-index target (byte offset*2).
 MIMIC_SPECIES = 0x61
 MIMIC_TRIGGER = (64.0, 64.0)     # $81:DB5E first two words
-MIMIC_ATTACK_BY_STATE = {2: 27, 4: 61, 6: 61}  # 8+0x13 / 0x26+0x17
+MIMIC_PROBE_Y = -15.0            # $34 - $000F before $809CA4
 MIMIC_COOLDOWN = 0x3C            # $38 before the next proximity check
+MIMIC_ATTACK_HIT_CURSOR = 0x0C   # anim 6 cursor that opens the hit window
+MIMIC_ATTACK_HOLD = 1            # $39 first reveal hit window
+MIMIC_ATTACK_ALERT_HOLD = 8      # $39 when $3C alert was set
+MIMIC_ATTACK_RECOVER = 0x13      # anim 8 recovery frames
+MIMIC_ATTACK4_WINDUP = 0x26      # state 4 anim 2 frames (38)
+MIMIC_ATTACK4_RECOVER = 0x17     # state 4 anim 4 frames (23)
+MIMIC_ATTACK_FLAG = 0x3C         # $2C value while the hit flag is active
+MIMIC_ROLL_STATES = (2, 4, 4, 2, 4, 2, 4, 2)  # $81:DB8D
+MIMIC_ANIM_SCRIPTS = {
+    # $0D38+0x0e table in area 6 (bank $7F animation scripts)
+    0: {0: (4, 0), 2: (1, None), 4: (4, 1), 6: (1, None),
+        8: (4, 2), 10: (1, None), 12: (4, 3), 14: (1, None),
+        16: (0, 0)},
+    2: {0: (6, 4), 2: (4, 5), 4: (2, 6), 6: (2, 7), 8: (2, 8),
+        10: (6, 9), 12: (8, 10), 14: (10, 11), 16: (0, 0)},
+    4: {0: (6, 12), 2: (6, 13), 4: (6, 14), 6: (6, 15), 8: (0, 0)},
+    6: {0: (4, 16), 2: (1, None), 4: (4, 17), 6: (1, None),
+        8: (4, 18), 10: (1, None), 12: (4, 19), 14: (1, None),
+        16: (4, 20), 18: (1, None), 20: (4, 21), 22: (1, None),
+        24: (0, 12)},
+    8: {0: (6, 18), 2: (1, None), 4: (6, 17), 6: (1, None),
+        8: (6, 16), 10: (0, 0)},
+}
 PIT_EYE_RELEASE = 220     # frames of fight before $1DF7: the body starts up
 
 # One row per satellite (records with flags 0..9), straight from the ROM's
@@ -3234,32 +3283,143 @@ def _ogre_update(pool: ObjectPool, o: Object, level, player) -> None:
             o.substate = 0
 
 
-def _mimic_update(pool: ObjectPool, o: Object, level, player) -> None:
-    """Species $61: the player-shaped mimic's reveal/cooldown slice.
+def _mimic_anim_reset(o: Object, anim_id: int) -> None:
+    """$80F81D for the mimic's animation scripts ($0D38 table)."""
+    script = MIMIC_ANIM_SCRIPTS.get(anim_id, MIMIC_ANIM_SCRIPTS[0])
+    o.anim_id = anim_id
+    o.anim_cursor = 0
+    dur, _frame = script[0]
+    o.anim_subtimer = dur & 0x7F
+    o.anim_phase = 0
 
-    The full ROM machine is a set of attack animations selected by the room
-    record's flags; this port keeps the trigger and the timing so the object
-    is no longer a static placeholder.  The attack sub-machines and the
-    metasprite streams are documented as pending in docs/SPECIES_CENSUS.md.
+
+def _mimic_anim_tick(o: Object) -> None:
+    """$80F83D on the secondary handler: decrement, advance/jump.
+
+    `$0F` is the byte offset of the current [duration][frame] pair; duration
+    zero means the following byte is a jump target in *frame index* units
+    (`asl` -> byte offset), as in the area-6 `00 06` jump of animation 6.
     """
-    if o.state == 0:
-        if o.phase > 0:
-            o.phase -= 1
-            return
-        if _probe_player_box(o, player, *MIMIC_TRIGGER):
-            variant = o.flags & 0x0F
-            o.state = variant if variant in MIMIC_ATTACK_BY_STATE else 2
-            o.phase = MIMIC_ATTACK_BY_STATE[o.state]
-            o.anim_phase = o.phase
-            o.facing = 1 if player.x >= fx_to_float(o.x_fx) else -1
-            o.damage = 1
+    script = MIMIC_ANIM_SCRIPTS.get(o.anim_id, MIMIC_ANIM_SCRIPTS[0])
+    o.anim_phase += 1
+    if o.anim_subtimer > 0:
+        o.anim_subtimer -= 1
+    if o.anim_subtimer != 0:
         return
-    # 2/4/6: the variant's attack window; then idle with the $38 cooldown.
-    if o.phase > 0:
-        o.phase -= 1
-    if o.phase <= 0:
-        o.state = 0
-        o.phase = MIMIC_COOLDOWN
+    cursor = o.anim_cursor + 2
+    entry = script.get(cursor)
+    if entry is None:
+        cursor = 0
+        entry = script[0]
+    dur, extra = entry
+    if dur == 0:
+        cursor = extra
+        dur, _frame = script[cursor]
+    o.anim_cursor = cursor
+    o.anim_subtimer = dur & 0x7F
+
+
+def _mimic_probe(o: Object, player) -> bool:
+    if player is None:
+        return False
+    # $809CA4 is called with $34 temporarily reduced by $0F; its record
+    # $81:DB5E is 64x64, plus the player's record half extents.
+    return (abs(player.x - fx_to_float(o.x_fx)) <
+            MIMIC_TRIGGER[0] + PLAYER_PROBE_HALF[0] and
+            abs(player.y - (fx_to_float(o.y_fx) + MIMIC_PROBE_Y)) <
+            MIMIC_TRIGGER[1] + PLAYER_PROBE_HALF[1])
+
+
+def _mimic_finish_attack(o: Object) -> None:
+    """Shared state-2 sub 6 / state-4 sub 4 return to idle."""
+    o.state = 0
+    o.substate = 0
+    o.hops = MIMIC_COOLDOWN       # $38
+    _mimic_anim_reset(o, 0)
+
+
+def _mimic_update(pool: ObjectPool, o: Object, level, player) -> None:
+    """Species $61: full $83:9BFF state machine + $83:9D3F animation tick."""
+    state = o.state
+    if state == 0:
+        if player is not None:
+            o.facing = 1 if player.x >= fx_to_float(o.x_fx) else -1
+        if o.spit_cd:
+            variant = o.phase & 0x0F
+            if variant == 2:
+                o.state = 2
+            elif variant == 4:
+                o.phase = 2
+                o.state = 4
+            else:
+                o.phase = 2
+                o.state = MIMIC_ROLL_STATES[_dark_rng(pool) & 7]
+        elif o.hops:
+            o.hops -= 1
+        elif _mimic_probe(o, player):
+            variant = o.phase & 0x0F
+            o.state = variant if variant in (2, 4, 6) else 2
+        _mimic_anim_tick(o)
+        return
+
+    if state == 2:
+        sub = o.substate
+        if sub == 0:
+            o.substate = 2
+            _mimic_anim_reset(o, 6)
+        elif sub == 2:
+            if o.anim_cursor == MIMIC_ATTACK_HIT_CURSOR:
+                if o.spit_cd:
+                    o.spit_cd = 0
+                    o.burst = MIMIC_ATTACK_ALERT_HOLD
+                else:
+                    o.burst = MIMIC_ATTACK_HOLD
+                    o.attack_flag = 1
+                    o.attack_timer = MIMIC_ATTACK_FLAG
+                o.substate = 4
+        elif sub == 4:
+            o.burst -= 1
+            if o.burst <= 0:
+                o.substate = 6
+                _mimic_anim_reset(o, 8)
+                o.burst = MIMIC_ATTACK_RECOVER
+        elif sub == 6:
+            o.burst -= 1
+            if o.burst <= 0:
+                _mimic_finish_attack(o)
+        _mimic_anim_tick(o)
+        return
+
+    if state == 4:
+        sub = o.substate
+        if sub == 0:
+            o.substate = 2
+            _mimic_anim_reset(o, 2)
+            o.burst = MIMIC_ATTACK4_WINDUP
+        elif sub == 2:
+            o.burst -= 1
+            if o.burst <= 0:
+                o.substate = 4
+                _mimic_anim_reset(o, 4)
+                o.burst = MIMIC_ATTACK4_RECOVER
+        elif sub == 4:
+            o.burst -= 1
+            if o.burst <= 0:
+                o.spit_cd = 0
+                _mimic_finish_attack(o)
+        _mimic_anim_tick(o)
+        return
+
+    if state == 6:
+        # $83:9D0A: one RNG draw selects the follow-up state.
+        o.state = MIMIC_ROLL_STATES[_dark_rng(pool) & 7]
+        _mimic_anim_tick(o)
+        return
+
+    # Unknown state: mirror the state-0 idle safety.
+    o.state = 0
+    o.substate = 0
+    _mimic_anim_tick(o)
 
 
 def objects_update(pool: ObjectPool, level, player) -> None:
