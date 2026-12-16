@@ -41,28 +41,86 @@ URN_HALF = 8.0
 HEART_HALF = 8.0
 
 # Species $05 is the dark-room flame (`docs/DARK_ROOM.md`).  Its ROM init
-# increments $1D53 and its update decrements it when the flame expires; that
-# counter is the room's light count.  The port keeps the same lifetime shape
-# but does not spawn the four ember children until their offsets are measured.
+# ($82:91DD) increments $1D53, sets `$38 = 0xA4` (164 frames) and, on the
+# fire-shot variant (`$03 == 1`), drops up to four embers from the room's
+# `$CAE7` table every 8 frames.  The measured cluster around the fire-shot
+# parent is (-25,-6), (+25,-6), (-9,+7), (+9,+7).
 LIGHT_SPECIES = 0x05
-LIGHT_LIFETIME = 240
+LIGHT_LIFETIME = 0xA4
 LIGHT_FLAGS = 0x52
 RELIGHT_RADIUS_X = 20.0
 RELIGHT_RADIUS_Y = 26.0
+LIGHT_EMBER_OFFSETS = ((-25.0, -6.0), (25.0, -6.0),
+                       (-9.0, 7.0), (9.0, 7.0))
 
-# Area-7 room enemies measured in the dark_place take (docs/DARK_ROOM.md):
-# $73 bats perch in the dark and hide when the braziers/fire light the room;
-# $1D ghosts appear in the light and hide in the dark.  Their full ROM state
-# machines are not ported yet -- this slice is the measured visibility +
-# chase/contact behaviour.
+# Area-7 enemies, ported from the ROM handlers (docs/DARK_ROOM.md):
+# $1D ghost ($82:BCF9 init, $82:BD25 update) is a light-side flame eater:
+#   state 0 hidden, waits for the player inside 120x112 and $1D51 != 0;
+#   state 2 appears, at the animation loop point picks the nearest $05 flame;
+#   state 10 turns (anim 10 flips the mirror at marker 4, enters state 4 at 8);
+#   state 4 chases the flame with $809D8E/$809EE3 (row $7E), distance < 12 ->
+#   state 6; state 6 plays anim 4, kills the flame at marker (1,4) [update 30]
+#   and rescans at (1,6) [update 60]; state 8 plays anim 8 (62 frames) and
+#   hides when `$0E == $10`.
+# $73 bat ($83:DCBD init, $83:DD06 update) is the dark-side attacker:
+#   state 0 perched, wakes when $1D51 == 0 and the player is inside the
+#   $81:E9D4 box (96x80) from a right/below direction code (bit $10 clear);
+#   state 2 flies with $809EE3 (row 0), re-aims every 4 frames, rolls RNG every
+#   15 re-aims for the $45 dash, starts state 8 on hitbox contact;
+#   state 4 retreats upward until collision (sets $46 on detachment, re-engages
+#   state 2 after 60 frames); state 6 holds 60 frames then returns to state 0;
+#   state 8 latches onto the player, damages every 60 frames for 140 frames.
 GHOST_SPECIES = 0x1D
 BAT_SPECIES = 0x73
 GHOST_HP = 4
 BAT_HP = 1
-GHOST_SPEED_FX = 0x0060
-BAT_SPEED_FX = 0x00A0
-DARK_CONTACT_X = 14.0
-DARK_CONTACT_Y = 18.0
+GHOST_WAKE_X = 120.0          # $82:BD3C CPX #$78
+GHOST_WAKE_Y = 112.0          # $82:BD3E CPY #$70
+GHOST_TOUCH_DIST = 12.0       # $82:BE15 CMP #$000C (sum |dx|+|dy|)
+GHOST_DIR_ROW = 7             # $82:BEFF LDY #$007E (byte offset = row 7)
+# Animation scripts from the room's WRAM bank $7F data (slot `$14` pointer,
+# entries are [duration][frame], `00 00` loops to offset 0; handlers test
+# `$0E` countdown and `$0F` script offset before stepping the animation):
+#   anim 0  @ $7F:03C4: 3+3+3+3+3+3+4+4+6+7+7+8+8+16 = 78 frames ->
+#            state 2 scans for a $05 flame when it wraps to ($0E=3, $0F=0);
+#   anim 4  @ $7F:03EC: 16+6+8+30 = 60 frames -> state 6 kills the flame at
+#            ($0E=1, $0F=4) [update 30] and rescans at ($0E=1, $0F=6) [60];
+#   anim 8  @ $7F:0406: 16+12+8+6+6+4+4+6 = 62 frames -> state 8 hides when
+#            the animation wraps to the 16-frame entry ($0E == $10);
+#   anim 10 @ $7F:0418: 16+8+16+8+16 = 64 frames -> state 10 flips the mirror
+#            at ($0E=1, $0F=4) [update 40] and enters state 4 at
+#            ($0E=1, $0F=8) [update 64].
+GHOST_SCAN_FRAMES = 78        # state 2 scans at the anim 0 loop point
+GHOST_TURN_FRAMES = 64        # state 10 anim 10 total (update 64 -> state 4)
+GHOST_TURN_FLIP = 40          # state 10 mirror flip (marker 0E=1, 0F=4)
+GHOST_ABSORB_KILL = 30        # state 6 update 30: marker (0E=1,0F=4)
+GHOST_ABSORB_NEXT = 60        # state 6 update 60: marker (0E=1,0F=6)
+GHOST_VANISH_FRAMES = 62      # state 8 anim 8 total, then hide
+BAT_WAKE_X = 0x60             # $81:E9D4 half extents
+BAT_WAKE_Y = 0x50
+BAT_HIT_X = 7                 # $81:E9C1 hitbox
+BAT_HIT_Y = 9
+BAT_REACQUIRE_FRAMES = 60     # $83:DEBE state-4 re-engage timer
+BAT_STUN_FRAMES = 60          # $83:DE0F state-6 timer
+BAT_ATTACH_FRAMES = 140       # $83:DF0E $47 = $8C
+BAT_BITE_FRAMES = 60          # $83:DF0A $3A = $3C
+BAT_TURN_FRAMES = 8           # $83:DF3C $47 = 8
+BAT_SOUND_START = 8          # $83:DF14 $4A = 8
+BAT_SOUND_PERIOD = 0x10      # $83:DE5B $4A = $10
+# $009C/$009D value read from dark_place.sav at resume; the port has no other
+# RNG consumers between room entry and the bats' first 15-re-aim roll.
+DARK_RNG_SEED = 0x92D2
+# $81:8189: eight 9-word speed rows for $809D8E/$809EE3 (max speed in $20/$22).
+_DIR_ROWS = (
+    (0x0000, 0x0031, 0x0061, 0x008E, 0x00B5, 0x00D4, 0x00EC, 0x00FB, 0x0100),
+    (0x0000, 0x003E, 0x007A, 0x00B1, 0x00E2, 0x010A, 0x0127, 0x0139, 0x0140),
+    (0x0000, 0x004A, 0x0092, 0x00D5, 0x010F, 0x013F, 0x0162, 0x0178, 0x0180),
+    (0x0000, 0x0057, 0x00AB, 0x00F8, 0x013C, 0x0174, 0x019D, 0x01B7, 0x01C0),
+    (0x0000, 0x0063, 0x00C3, 0x011C, 0x016A, 0x01A9, 0x01D8, 0x01F6, 0x0200),
+    (0x0000, 0x007C, 0x00F4, 0x0163, 0x01C4, 0x0214, 0x024F, 0x0273, 0x0280),
+    (0x0000, 0x0095, 0x0125, 0x01AA, 0x021F, 0x027E, 0x02C5, 0x02F1, 0x0300),
+    (0x0000, 0x0025, 0x0049, 0x006A, 0x0087, 0x009F, 0x00B1, 0x00BC, 0x00C0),
+)
 
 _ATOF_RE = re.compile(
     r"[ \t\n\r\v\f]*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)")
@@ -115,6 +173,20 @@ class Object:
         self.tail_e = 0  # $4E: return-state direction phase
         self.tail_f = 0  # $4F: frames per animation step
         self.launched = False  # $1DDE[flag]: this eye already left the park
+        # Dark-room species ($05/$1D/$73) record fields (docs/DARK_ROOM.md).
+        self.hidden = False       # $0C bit 7: drawn only when clear
+        self.move_dir = 0         # $09 bits: 1=+x, 2=-x, 4=+y, 8=-y
+        self.dir_code = 0         # $38: 32-way direction code
+        self.anim_id = 0          # $0D animation stream id
+        self.anim_subtimer = 0    # $0E frame duration counter
+        self.anim_cursor = 0      # $0F stream cursor
+        self.turn_flag = 0        # $49: bat turn-in-progress flag
+        self.turn_timer = 0       # $47: bat turn/attach timer
+        self.dash_timer = 0       # $45: bat 30-frame dash flag
+        self.reacquire_flag = 0   # $46: bat detached, re-engage after state 4
+        self.target_slot = -1     # $4A: ghost target pool index
+        self.sound_timer = 0      # $4A: bat latch sound cadence
+        self.light_state_timer = 0  # $3C: bat RNG cadence (15 re-aims)
         self.timer = 0
 
 
@@ -141,6 +213,8 @@ class ObjectPool:
         self.belth_wait = BELTH_SPAWN_DELAY   # room frames before the fight
         self.pit_fight = False  # area 8: $69 raised $1DEA (the fight started)
         self.pit_rng = 0  # $009C/$009D: the fight's 16-bit LCG seed
+        # $009C/$009D shared LCG (`$BC904B`); seed measured in dark_place.sav.
+        self.dark_rng = DARK_RNG_SEED
         # The $69 launch controller ($83:B9F1) and the fight's shared bytes.
         self.pit_parked = [9] * 10  # $1DDE[0..9]: 9 new, 1 back from a flight, 0 launched
         self.pit_launched = 0  # $1DE9: eyes the controller has released
@@ -248,6 +322,19 @@ def _reset_object(o: Object) -> None:
     o.tail_e = 0
     o.tail_f = 0
     o.launched = False
+    o.hidden = False
+    o.move_dir = 0
+    o.dir_code = 0
+    o.anim_id = 0
+    o.anim_subtimer = 0
+    o.anim_cursor = 0
+    o.turn_flag = 0
+    o.turn_timer = 0
+    o.dash_timer = 0
+    o.reacquire_flag = 0
+    o.target_slot = -1
+    o.sound_timer = 0
+    o.light_state_timer = 0
     o.timer = 0
 
 
@@ -282,13 +369,13 @@ def _spawn_urn(pool: ObjectPool, src) -> None:
 def _spawn_light(pool: ObjectPool, src) -> None:
     """Spawn one $05 flame at a brazier/light spot.
 
-    The ROM's $82:91DD init sets flags $50, HP 1 and raises $1D53; the live
-    trace shows flags $52 and a 0xA4-frame $38 timer.  The flame is a light
-    source, so it is damage 0 and its update never reaches the contact tail.
+    The ROM's $82:91DD init increments $1D53, sets flags $50 (live flags $52),
+    HP 1 and `$38 = $A4`; its update decrements $1D53 on expiry.  The flame is
+    damage 0 and never enters the contact tail.
     """
     o = _alloc(pool)
     if o is None:
-        return
+        return None
     _reset_object(o)
     o.active = True
     o.type = OBJECT_ENEMY
@@ -302,10 +389,12 @@ def _spawn_light(pool: ObjectPool, src) -> None:
     o.max_hp = 1
     o.damage = 0
     o.state = 0
+    o.timer = 0
+    return o
 
 
 def _light_update(o: Object) -> None:
-    """$82:9241's lifetime half: count down and expire, no contact damage."""
+    """$82:9241's lifetime half: `$38` counts down from $A4, then expires."""
     o.timer += 1
     if o.timer >= LIGHT_LIFETIME:
         o.active = False
@@ -350,7 +439,12 @@ def objects_relight(pool: ObjectPool, level, projectiles) -> None:
 
 
 def _spawn_dark_enemy(pool: ObjectPool, src) -> None:
-    """Spawn a $1D ghost or $73 bat from the room record."""
+    """Spawn a $1D ghost or $73 bat from the room record.
+
+    $1D init ($82:BCF9) sets `$0C` bit 7 (hidden) and waits in state 0 until
+    the player is near with light; $73 init ($83:DCBD) starts visible in
+    state 0 on its perch.
+    """
     species = int(src.species)
     o = _alloc(pool)
     if o is None:
@@ -368,60 +462,489 @@ def _spawn_dark_enemy(pool: ObjectPool, src) -> None:
     o.max_hp = o.hp
     o.damage = 1
     o.state = 0
-    o.hide_timer = 0
+    o.hidden = species == GHOST_SPECIES
     o.timer = 0
 
 
-def _dark_enemy_visible(pool: ObjectPool, species: int) -> bool:
-    lit = pool.light_count > 0
-    return lit if species == GHOST_SPECIES else not lit
+def _dark_dir_velocity(code: int, row: int = 0):
+    """$809D8E/$809EE3: 32-way code -> ($09 bits, vx, vy) from $81:8189.
 
-
-def _spawn_dark_enemies(pool: ObjectPool, level) -> None:
-    """Respawn hidden $1D/$73 records when the light/dark side changes."""
-    for src in getattr(level, "objects", None) or []:
-        if src.species not in (GHOST_SPECIES, BAT_SPECIES):
-            continue
-        if not _dark_enemy_visible(pool, src.species):
-            continue
-        x_fx = float_to_fx(src.x)
-        y_fx = float_to_fx(src.y)
-        found = False
-        for o in pool.slots:
-            if o.active and o.species == src.species and \
-                    abs(o.x_fx - x_fx) < 8 * FX_ONE and \
-                    abs(o.y_fx - y_fx) < 8 * FX_ONE:
-                found = True
-                break
-        if not found:
-            _spawn_dark_enemy(pool, src)
-
-
-def _dark_enemy_update(pool: ObjectPool, o: Object, player) -> None:
-    """Measured visibility slice + a simple chase.
-
-    The dark_place trace shows $73 activating on the dark side and $1D on the
-    light side; the exact ROM movements are still to be transcribed, so this
-    keeps only the shared activation, a small chase and contact damage.
+    Codes 0..8 are right->down, 9..16 down->left, 17..24 left->up, 25..31
+    up->right.  The table row is selected by the caller's Y offset (Y=0 for
+    the bat, Y=$7E=row 7 for the ghost); `$20` is vx and `$22` is vy.
     """
-    if not _dark_enemy_visible(pool, o.species):
-        o.active = False
+    code &= 0x1F
+    if code < 9:
+        a = code
+        bits = 5                 # +x, +y
+    elif code < 17:
+        a = 16 - code
+        bits = 6                 # -x, +y
+    elif code < 25:
+        a = code - 16
+        bits = 10                # -x, -y
+    else:
+        a = 32 - code
+        bits = 9                 # +x, -y
+    row_vals = _DIR_ROWS[row & 7]
+    vx = row_vals[8 - a]
+    vy = row_vals[a]
+    return bits, vx, vy
+
+
+def _dark_apply_dir(o: Object, code: int, row: int) -> None:
+    """$809EE3: store $09 direction bits and $20/$22 velocities."""
+    bits, vx, vy = _dark_dir_velocity(code, row)
+    o.move_dir = bits
+    o.vx_fx = vx
+    o.vy_fx = vy
+    o.facing = 1 if (bits & 1) else -1
+
+
+def _dark_direction_code(dx: float, dy: float) -> int:
+    """$809D8E without the player -8 y offset (callers pass target y)."""
+    return _pit_direction_code(dx, dy)
+
+
+def _dark_face_player(o: Object, player) -> bool:
+    """$809E7F: update facing toward the player; True when it flipped."""
+    old = o.facing
+    o.facing = 1 if player.x >= fx_to_float(o.x_fx) else -1
+    return o.facing != old
+
+
+def _dark_probe_player(o: Object, player, hw: float, hh: float) -> bool:
+    """$809CA4: record half extents + the player's own hitbox half extents."""
+    return (abs(player.x - fx_to_float(o.x_fx)) < hw + PLAYER_PROBE_HALF[0]
+            and abs(player.y - fx_to_float(o.y_fx)) <
+            hh + PLAYER_PROBE_HALF[1])
+
+
+def _dark_light_level(pool: ObjectPool) -> int:
+    """Approximate `$1D51`: 2 while any $05 flame burns, 0 when dark."""
+    return 2 if pool.light_count > 0 else 0
+
+
+def _dark_rng(pool: ObjectPool) -> int:
+    """$BC904B 16-bit LCG returning the new low byte (bat $3C/$45 roll)."""
+    seed = pool.dark_rng & 0xFFFF
+    high = ((seed * 3) >> 8) & 0xFF
+    low = (high + (seed & 0xFF)) & 0xFF
+    pool.dark_rng = (high << 8) | low
+    return low
+
+
+def _dark_nearest_light(pool: ObjectPool, o: Object) -> int:
+    """The $82:BD6A scan: nearest live $05 slot by |dx|+|dy| (8.8 pixels).
+
+    `$82:BEC1` temporarily installs the candidate flame's position into the
+    player-coordinate globals with `y + 8` (`$82:BED3 ADC #$0008`), and the
+    scan calls `$809C28` on that; the distance metric therefore compares to
+    the flame's y+8 anchor.  `$809D8E` later subtracts 8 again for the aim.
+    """
+    best = -1
+    best_dist = 0
+    for idx, other in enumerate(pool.slots):
+        if not other.active or other.species != LIGHT_SPECIES:
+            continue
+        if other.flags & 0x08:
+            continue
+        dist = abs(other.x_fx - o.x_fx) + \
+            abs(other.y_fx + 8 * FX_ONE - o.y_fx)
+        if best < 0 or dist < best_dist:
+            best = idx
+            best_dist = dist
+    return best
+
+
+def _dark_contact_player(player, o: Object) -> None:
+    _damage_player(player, fx_to_float(o.x_fx),
+                   o.damage if o.damage > 0 else 1)
+
+
+def _ghost_acquire(pool: ObjectPool, o: Object) -> bool:
+    """$82:BD6A/BDBE: pick the nearest flame and aim/turn toward it."""
+    target = _dark_nearest_light(pool, o)
+    if target < 0:
+        o.target_slot = -1
+        o.state = 8             # $82:BDB3: no flame -> vanish
+        o.timer = 0
+        o.anim_id = 8
+        return False
+    o.target_slot = target
+    tgt = pool.slots[target]
+    ox = fx_to_float(o.x_fx)
+    oy = fx_to_float(o.y_fx)
+    tx = fx_to_float(tgt.x_fx)
+    ty = fx_to_float(tgt.y_fx)
+    old_facing = o.facing
+    code = _dark_direction_code(tx - ox, ty - oy)
+    o.dir_code = code
+    _dark_apply_dir(o, code, GHOST_DIR_ROW)
+    # $82:BEEB calls $809E7F before $809EE3: the ghost's mirror is chosen by
+    # target.x - obj.x (>= 0 faces right), not by the direction code's bits.
+    o.facing = 1 if tx >= ox else -1
+    o.timer = 0
+    if o.facing != old_facing:
+        o.facing = old_facing   # $82:BE25 restores the old mirror for the turn
+        o.state = 10
+        o.anim_id = 10
+    else:
+        o.state = 4
+        o.anim_id = 2
+        # $82:BDD6: X=4, A=$10 ($838FF5 sets state=4 and $2C=0x10)
+    return True
+
+
+def _ghost_update(pool: ObjectPool, o: Object, player) -> None:
+    """$82:BD25: six states at even byte offsets (0/2/4/6/8/10)."""
+    lit = _dark_light_level(pool) != 0
+    px = player.x
+    py = player.y
+    ox = fx_to_float(o.x_fx)
+    oy = fx_to_float(o.y_fx)
+
+    if o.state == 0:             # $82:BD38 - hidden, wait for light + player
+        o.hidden = True
+        if abs(px - ox) >= GHOST_WAKE_X or abs(py - oy) >= GHOST_WAKE_Y:
+            return
+        if not lit:
+            return
+        o.hidden = False
+        _dark_face_player(o, player)
+        o.state = 2
+        o.timer = 0
+        o.anim_id = 0
         return
-    o.timer += 1
-    o.state = 2
-    dx = player.x_fx - o.x_fx
-    dy = (player.y_fx - 10 * FX_ONE) - o.y_fx
-    speed = GHOST_SPEED_FX if o.species == GHOST_SPECIES else BAT_SPEED_FX
-    if abs(dx) > 4 * FX_ONE:
-        o.facing = 1 if dx > 0 else -1
-        o.x_fx += _c_int(speed * (1 if dx > 0 else -1))
+
+    if o.state == 2:             # $82:BD5C - appear; at loop point scan flame
+        o.timer += 1
+        if o.timer < GHOST_SCAN_FRAMES:
+            return
+        _ghost_acquire(pool, o)
+        return
+
+    if o.state == 10:            # $82:BE9B - turn animation (anim 10)
+        o.timer += 1
+        if o.timer == GHOST_TURN_FLIP:
+            o.facing = -o.facing
+        elif o.timer >= GHOST_TURN_FRAMES:
+            o.state = 4
+            o.timer = 0
+            o.anim_id = 2
+            # Keep the facing written by the flip; the velocity was already
+            # set by _dark_apply_dir during acquisition.
+            bits, vx, vy = _dark_dir_velocity(o.dir_code, GHOST_DIR_ROW)
+            o.move_dir = bits
+            o.vx_fx = vx
+            o.vy_fx = vy
+        return
+
+    if o.state == 4:             # $82:BDDF - chase the chosen flame
+        target = o.target_slot
+        if target < 0 or target >= len(pool.slots):
+            _ghost_acquire(pool, o)
+            return
+        tgt = pool.slots[target]
+        if not tgt.active or tgt.species != LIGHT_SPECIES or \
+                (tgt.flags & 0x08):
+            # $82:BDF3 -> BD6A: rescan without leaving state 4
+            _ghost_acquire(pool, o)
+            return
+        # $82:BDF6 -> move with the direction bits/velocity from BEEB
+        if o.move_dir & 1:
+            o.x_fx += o.vx_fx
+        if o.move_dir & 2:
+            o.x_fx -= o.vx_fx
+        if o.move_dir & 4:
+            o.y_fx += o.vy_fx
+        if o.move_dir & 8:
+            o.y_fx -= o.vy_fx
+        ox = fx_to_float(o.x_fx)
+        oy = fx_to_float(o.y_fx)
+        tx = fx_to_float(tgt.x_fx)
+        ty = fx_to_float(tgt.y_fx)
+        # $809C28 returns pixel distances; $82:BE15 checks their sum < 12.
+        # BEC1's target y is flame_y+8, as in the scan at $82:BD6A.
+        if abs(tx - ox) + abs(ty + 8.0 - oy) < GHOST_TOUCH_DIST:
+            o.state = 6
+            o.timer = 0
+            o.anim_id = 4
+            return
+        old_facing = o.facing
+        code = _dark_direction_code(tx - ox, ty - oy)
+        o.dir_code = code
+        _dark_apply_dir(o, code, GHOST_DIR_ROW)
+        # $82:BEEB: mirror follows target.x - obj.x (see _ghost_acquire).
+        o.facing = 1 if tx >= ox else -1
+        if o.facing != old_facing:
+            o.facing = old_facing
+            o.state = 10
+            o.timer = 0
+            o.anim_id = 10
+        return
+
+    if o.state == 6:             # $82:BE42 - absorb animation (anim 4)
+        o.timer += 1
+        target = o.target_slot
+        if o.timer == GHOST_ABSORB_KILL:
+            if 0 <= target < len(pool.slots):
+                tgt = pool.slots[target]
+                if tgt.active and tgt.species == LIGHT_SPECIES:
+                    # $82:BE6E $8289F9 marks the flame consumed; clearing it
+                    # here drops $1D53 / the light count on the next frame.
+                    tgt.active = False
+        elif o.timer >= GHOST_ABSORB_NEXT:
+            # $82:BE52 jumps to BD6A: rescan the flame field; the acquisition
+            # sets state 4/8/10 from the new facing/target (leaving state 6).
+            _ghost_acquire(pool, o)
+            return
+        return
+
+    if o.state == 8:             # $82:BE82 - vanish, hide, back to state 0
+        o.timer += 1
+        if o.timer >= GHOST_VANISH_FRAMES:
+            o.state = 0
+            o.hidden = True
+            o.timer = 0
+            o.anim_id = 0
+        return
+
+    # Unknown state: recover to hidden state 0.
+    o.state = 0
+    o.hidden = True
+
+
+def _bat_move(o: Object, level, x: bool, y: bool) -> bool:
+    """$808C77/$808C8B movement with the $808C31/$808BED collision probe.
+
+    Returns True when the move would enter a solid tile; the position is then
+    left unchanged and the caller resets to state 4.
+    """
+    ox = fx_to_float(o.x_fx)
+    oy = fx_to_float(o.y_fx)
+    dx = 0
+    dy = 0
+    if x:
+        if o.move_dir & 1:
+            dx = o.vx_fx
+        elif o.move_dir & 2:
+            dx = -o.vx_fx
+    if y:
+        if o.move_dir & 4:
+            dy = o.vy_fx
+        elif o.move_dir & 8:
+            dy = -o.vy_fx
+    nx = ox + dx / 256.0 + (6.0 if dx > 0 else -6.0 if dx < 0 else 0.0)
+    ny = oy + dy / 256.0 + (8.0 if dy > 0 else -8.0 if dy < 0 else 0.0)
+    if dx and level_is_solid_at(level, nx, oy - 4.0):
+        return True
+    if dy and level_is_solid_at(level, ox, ny):
+        return True
+    o.x_fx += dx
+    o.y_fx += dy
+    return False
+
+
+def _bat_retreat(o: Object) -> None:
+    """$83:DDE5: state 4 (fly back up), anim 0, $22 = 0, $09 = up.
+
+    The ROM clears the re-engage flag `$46`; `$3C`/`$45` are only reset by
+    the detach path at `$83:DEB6`, not by a light-triggered retreat.
+    """
+    o.state = 4
+    o.move_dir = 8
+    o.vy_fx = 0
+    o.reacquire_flag = 0
+    o.anim_id = 0
+    o.timer = 0
+
+
+def _bat_aim(o: Object, player) -> None:
+    """$83:DED7: compute direction code/velocity toward the player."""
+    code = _dark_direction_code(
+        player.x - fx_to_float(o.x_fx),
+        (player.y - 8.0) - fx_to_float(o.y_fx))
+    o.dir_code = code
+    _dark_apply_dir(o, code, 0)
+
+
+def _bat_contact_player(player, o: Object) -> None:
+    _dark_contact_player(player, o)
+
+
+def _bat_update(pool: ObjectPool, o: Object, player, level) -> None:
+    """$83:DD06: states 0/2/4/6/8 at even byte offsets."""
+    lit = _dark_light_level(pool)
+
+    if o.state == 0:             # $83:DD1B - perch, wake in the dark
+        if lit != 0:
+            return
+        if not _dark_probe_player(o, player, BAT_WAKE_X, BAT_WAKE_Y):
+            return
+        code = _dark_direction_code(
+            player.x - fx_to_float(o.x_fx),
+            (player.y - 8.0) - fx_to_float(o.y_fx))
+        if code & 0x10:          # $83:DD30: only some approach sides wake it
+            return
+        o.dir_code = code
+        _dark_apply_dir(o, code, 0)
+        o.burst = 0x1E           # $3A = 30
+        o.anim_id = 0
+        o.state = 2
+        o.dash_timer = 0          # $83:DD38 STZ $45
+        o.turn_flag = 0
+        o.turn_timer = 0
+        o.reacquire_flag = 0
+        return
+
+    if o.state == 2:             # $83:DD45 - fly / chase / bite trigger
+        if lit & 2:              # $83:DD47: light makes it retreat
+            _bat_retreat(o)
+            return
+        if o.turn_flag:          # $83:DD51: 8-frame turn animation
+            o.turn_timer -= 1
+            if o.turn_timer <= 0:
+                o.turn_flag = 0
+                o.anim_id = 0
+        if _dark_probe_player(o, player, BAT_HIT_X, BAT_HIT_Y):
+            # $83:DF08: latch onto the player and bite once immediately
+            o.state = 8
+            o.burst = BAT_BITE_FRAMES          # $83:DF0A $3A = 60
+            o.sound_timer = BAT_SOUND_START    # $83:DF14 $4A = 8
+            o.turn_timer = BAT_ATTACH_FRAMES   # $83:DF0E $47 = $8C
+            o.anim_id = 6
+            o.reacquire_flag = 0
+            _bat_contact_player(player, o)
+            return
+        if o.dash_timer:         # $83:DD75: hold still until the 30f dash ends
+            o.burst -= 1
+            if o.burst > 0:
+                return
+            o.dash_timer = 0
+            # falls through to $83:DDB1 (re-aim)
+        else:
+            if _bat_move(o, level, True, True):
+                _bat_retreat(o)
+                return
+            o.burst -= 1
+            if o.burst > 0:
+                return
+            o.light_state_timer += 1
+            if o.light_state_timer >= 15:
+                o.light_state_timer = 0
+                if _dark_rng(pool) >= 0xA0:   # $83:DDA0/$DDA6
+                    o.dash_timer = 1
+                    o.burst = 0x1E
+                    return
+        # $83:DDB1: re-aim every 4 frames: smooth the 32-way code by one
+        # step, update the horizontal facing/turn animation and velocities.
+        o.burst = 4
+        target = _dark_direction_code(
+            player.x - fx_to_float(o.x_fx),
+            (player.y - 8.0) - fx_to_float(o.y_fx))
+        old_code = o.dir_code & 0x1F
+        if target != old_code:
+            diff = (target - old_code) & 0x1F
+            if diff < 16:
+                o.dir_code = (old_code + 1) & 0x1F
+            elif diff > 16:
+                o.dir_code = (old_code - 1) & 0x1F
+            # diff == 16: decced twice then incremented once in $83:DDC0
+            else:
+                o.dir_code = (old_code - 1) & 0x1F
+        old_facing = o.facing
+        _dark_apply_dir(o, o.dir_code, 0)
+        if old_facing == 0:
+            return
+        if o.facing != old_facing and not o.turn_flag:
+            o.turn_flag = 1
+            o.turn_timer = BAT_TURN_FRAMES
+            o.anim_id = 4
+        return
+
+    if o.state == 4:             # $83:DDFD - retreat upward, collide -> stun
+        if _bat_move(o, level, False, True):
+            o.state = 6
+            o.burst = BAT_STUN_FRAMES
+            o.anim_id = 2
+            o.turn_flag = 0
+            return
+        if o.reacquire_flag:
+            o.burst -= 1
+            if o.burst <= 0:
+                # $83:DE26 -> JSR $DED7: aim only when the 32-way code has
+                # bit $10 clear; the caller ignores the carry and still
+                # enters state 2 with the 30-frame dash (`$45`).
+                code = _dark_direction_code(
+                    player.x - fx_to_float(o.x_fx),
+                    (player.y - 8.0) - fx_to_float(o.y_fx))
+                o.dir_code = code
+                if not (code & 0x10):
+                    _dark_apply_dir(o, code, 0)
+                o.state = 2
+                o.dash_timer += 1         # $83:DE2F INC $45
+                o.burst = 0x1E
+                o.reacquire_flag = 0
+            return
+        if o.vy_fx != 0x0180:
+            o.vy_fx += 0x0040    # $808B9C gravity `$26 = $40`
+        return
+
+    if o.state == 6:             # $83:DE4C - stun 60 frames -> perch
+        o.burst -= 1
+        if o.burst <= 0:
+            o.state = 0
+            o.anim_id = 0
+            o.hidden = False
+        return
+
+    if o.state == 8:             # $83:DE55 - latched to the player
+        o.sound_timer -= 1
+        if o.sound_timer <= 0:
+            o.sound_timer = BAT_SOUND_PERIOD
+        if lit & 2:
+            _bat_detach(o, player)
+            return
+        # Follow the player at the measured offsets ($E9DC/$E9E0,
+        # $E9E4/$E9E6): normal +5/-5 at y-7; wall cling (player state 8)
+        # uses the opposite sign +-9 at y-4 (`$E9E0`, `$E9E6`).
+        cling = player.state == 8
+        side = 1.0 if player.facing >= 0 else -1.0
+        off = (-9.0 if cling else 5.0) * side
+        dy = 4.0 if cling else 7.0
+        o.x_fx = player.x_fx + _c_int(off * FX_ONE)
+        o.y_fx = player.y_fx - _c_int(dy * FX_ONE)
+        o.burst -= 1
+        if o.burst <= 0:
+            _bat_contact_player(player, o)
+            o.burst = BAT_BITE_FRAMES
+        o.turn_timer -= 1
+        if o.turn_timer <= 0 or player.hp <= 0:
+            _bat_detach(o, player)
+        return
+
+    o.state = 0
+    o.hidden = False
+
+
+def _bat_detach(o: Object, player) -> None:
+    """$83:DEB6: back to state 4 with the 60-frame re-engage countdown."""
+    _bat_retreat(o)
+    o.reacquire_flag = 1           # $83:DEBC INC $46
+    o.burst = BAT_REACQUIRE_FRAMES
+    o.light_state_timer = 0        # $83:DEBE STZ $3C
+    o.x_fx = player.x_fx
+
+
+def _dark_enemy_update(pool: ObjectPool, o: Object, player,
+                       level=None) -> None:
     if o.species == GHOST_SPECIES:
-        o.y_fx += _c_int(math.sin(o.timer * 0.08) * 0.35 * FX_ONE)
-    elif abs(dy) > 6 * FX_ONE:
-        o.y_fx += _c_int(speed * 0.5 * (1 if dy > 0 else -1))
-    if (abs(fx_to_float(o.x_fx) - player.x) < DARK_CONTACT_X and
-            abs(fx_to_float(o.y_fx) - (player.y - 10.0)) < DARK_CONTACT_Y):
-        _damage_player(player, fx_to_float(o.x_fx), o.damage)
+        _ghost_update(pool, o, player)
+    elif o.species == BAT_SPECIES:
+        if level is None:
+            return
+        _bat_update(pool, o, player, level)
 
 
 def _count_lights(pool: ObjectPool) -> int:
@@ -430,21 +953,24 @@ def _count_lights(pool: ObjectPool) -> int:
 
 
 def objects_light_from_fire(pool: ObjectPool, x: float, y: float) -> bool:
-    """A fire shot in the dark room becomes a short-lived $05 light.
+    """A fire shot in the dark room becomes a $05 light cluster.
 
-    The dark_place trace shows a fire shot creating a cluster of $05 records
-    around the projectile, not only at the two braziers: the room brightens
-    wherever Firebrand shoots.  Keep the cluster simple and avoid stacking a
-    new flame on every held-shot frame.
+    The dark_place trace shows the fire-shot flame at e.g. (408,100) plus
+    four embers stepping out every 8 frames at the measured offsets
+    (-25,-6), (+25,-6), (-9,+7), (+9,+7).  The port spawns the parent and the
+    four embers together and refuses to stack while a light is already close.
     """
     x_fx = float_to_fx(x)
     y_fx = float_to_fx(y)
     for o in pool.slots:
         if o.active and o.species == LIGHT_SPECIES and \
-                abs(o.x_fx - x_fx) < 30 * FX_ONE and \
-                abs(o.y_fx - y_fx) < 30 * FX_ONE:
+                abs(o.x_fx - x_fx) < 36 * FX_ONE and \
+                abs(o.y_fx - y_fx) < 36 * FX_ONE:
             return False
-    _spawn_light(pool, SimpleNamespace(x=x, y=y))
+    if _spawn_light(pool, SimpleNamespace(x=x, y=y)) is None:
+        return False
+    for dx, dy in LIGHT_EMBER_OFFSETS:
+        _spawn_light(pool, SimpleNamespace(x=x + dx, y=y + dy))
     return True
 
 
@@ -797,6 +1323,7 @@ def objects_init(pool: ObjectPool, level) -> None:
     pool.boss_present = False
     pool.pit_fight = False
     pool.pit_rng = 0
+    pool.dark_rng = DARK_RNG_SEED
     pool.pit_parked = [9] * 10
     pool.pit_launched = 0
     pool.pit_dead = 0
@@ -880,7 +1407,7 @@ def objects_init(pool: ObjectPool, level) -> None:
             _spawn_light(pool, src)
         elif src.type == LEVEL_OBJECT_UNKNOWN and \
                 src.species in (GHOST_SPECIES, BAT_SPECIES):
-            # Area 7's ghost/bat visibility slice; see docs/DARK_ROOM.md.
+            # Area 7's $1D ghost / $73 bat state machines (docs/DARK_ROOM.md).
             _spawn_dark_enemy(pool, src)
         elif src.type == LEVEL_OBJECT_UNKNOWN and \
                 src.species in (PIT_CORE_SPECIES, PIT_BODY_SPECIES,
@@ -2724,7 +3251,6 @@ def objects_update(pool: ObjectPool, level, player) -> None:
                                                flags=flags, x=x, y=y))
         pool.spawner_queue = rest
     pool.light_count = _count_lights(pool)
-    _spawn_dark_enemies(pool, level)
     if not pool.belth_spawned:
         if pool.belth_wait > 0:
             pool.belth_wait -= 1
@@ -2755,7 +3281,7 @@ def objects_update(pool: ObjectPool, level, player) -> None:
             continue
 
         if o.species in (GHOST_SPECIES, BAT_SPECIES):
-            _dark_enemy_update(pool, o, player)
+            _dark_enemy_update(pool, o, player, level)
             continue
 
         if o.species in (PIT_CORE_SPECIES, PIT_BODY_SPECIES, PIT_EYE_SPECIES):

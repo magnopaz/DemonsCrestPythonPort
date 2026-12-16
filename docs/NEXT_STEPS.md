@@ -418,9 +418,19 @@ caixa) e
   fixed colour sobe 0x21/20 frames até `$1EF` quando não há chama e volta a 0
   quando há. Port: ciclo de luz + relight por fireball + overlay, checker
   `check_dark_room.py`. Ver `docs/DARK_ROOM.md`.
+- **Actualização 2026-12-15:** `$05` agora tem a vida medida (`$38 = $A4`,
+  164 frames) e o cluster de filhos `$CAE7` (−25/−6, +25/−6, −9/+7, +9/+7)
+  em `objects_light_from_fire`; `$1D` (seis estados: escondido→aparece→
+  varre chama→vira→persegue→absorve→desaparece) e `$73` (percha→acorda no
+  escuro→voa/arma→retreat/stun→agarra ao jogador) foram portados de
+  `$82:BD25`/`$83:DD06`, com arte cozida do `dark_place` (captura
+  `capture_live_species.py` + `bake_dark_room.py`). `check_dark_room.py` e
+  `check_dark_enemies.py` cobrem as máquinas. Os tempos do `$1D` saíram dos
+  scripts de animação em WRAM (`$7F:03C4` 78 frames, `$7F:03EC` 60 com kill
+  no 30 e rescan no 60, `$7F:0406` 62, `$7F:0418` 64 com flip no 40). Falta:
+  mapear os estados sem captura (4/6/8 do `$73`, 6 do `$1D`) e as poses de
+  viragem do `$1D` cortadas fora do ecrã.
 - HP do jogador é **`$1062`** (não `$0062`); `scan_take.py` corrigido.
 - A take nova confirma a água (HP estável debaixo de água); a segunda
   tentativa termina na área 5 antes da zona escura, por isso as medições de
   6/7 continuam na take completa do estágio II.
-- Falta: máquinas `$1D`/`$73` (fantasma/morcego), filhos `$CAE7` do `$05` e a
-  arte das chamas.

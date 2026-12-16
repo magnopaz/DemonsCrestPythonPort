@@ -93,30 +93,67 @@ So the measured rule is **dark -> bats, light -> ghost**, as in the user note.
 
 ## 4. What the port implements now
 
-* `dcpy/object.py`: `LIGHT_SPECIES = 0x05`, `_spawn_light`, `_light_update`
-  (240-frame slice), `_count_lights`, `objects_relight` (fireball at a brazier
-  respawns its flame and consumes the shot) and `objects_light_from_fire` (a
-  fire shot in the dark room creates a short-lived light at the player).
-* `dcpy/game.py`: `game.darkness` ramps at 1/300 per frame toward 0 with a
-  live `$05` flame and toward 1 with none; area 7 (or `DC_DARK_ROOM=1`) only.
-* `dcpy/render.py`: a world overlay up to 48% black (the ROM's `$1EF` fixed
-  colour is 15/31 per channel), drawn before the HUD; the flame, ghost and bat
-  are small placeholder silhouettes until their OAM sheets are baked.
-* `dcpy/object.py`: `$1D`/`$73` respawn from the room records on the measured
-  light/dark side, chase the player and deal contact damage; the full ROM
-  state machines are still pending.
-* `tools/check_dark_room.py` and `tools/check_dark_enemies.py` (both in
-  `run_regression.py`): flame lifetime/relight/ramp, and the ghost/bat
-  visibility switch + contact.
+* **`$05` flame, measured exactly:** init `$82:91DD` sets `$38 = 0xA4`
+  (164 frames; the port used 240 until the live capture measured it) and
+  `$1D53++`; expiry decrements the count.  A fire shot creates the measured
+  cluster: parent + four embers at the `$CAE7` offsets `(-25,-6)`,
+  `(+25,-6)`, `(-9,+7)`, `(+9,+7)` (`objects_light_from_fire`).
+* **`$1D` ghost** (`_ghost_update`, ROM `$82:BD25`, six states 0/2/4/6/8/10):
+  starts hidden in state 0; wakes when light > 0 and the player is inside
+  120×112; state 2 plays anim 0 (`$7F:03C4`, 78 frames) and at the loop
+  point rescans the nearest `$05` flame (`|dx|+|dy|`); acquires it with
+  `$809D8E`/`$809EE3` row `$7E` (max 0.75 px/f); turns through state 10
+  (`$7F:0418`, 64 updates, mirror flips on update 40); state 4 chases and
+  within `|dx|+|dy| < 12` enters state 6, which plays anim 4 (`$7F:03EC`,
+  60 updates), extinguishes the flame on update 30, rescans the next one on
+  update 60 and otherwise vanishes through state 8 (`$7F:0406`, 62 updates)
+  when none remains.
+* **`$73` bat** (`_bat_update`, ROM `$83:DD06`, states 0/2/4/6/8): perches
+  visible in state 0; wakes only in the dark (`$1D51 == 0`), inside the
+  `$81:E9D4` 96×80 box (plus the player half extents) and from a direction
+  code with bit `$10` clear; state 2 flies on `$809EE3` row 0, re-aims by one
+  32-way step every 4 frames, starts the 8-frame turn animation when facing
+  flips, rolls the RNG every 15 re-aims for a 30-frame dash (`$45`), and
+  latches into state 8 on hitbox contact (`$81:E9C1` 7×9); state 8 follows
+  the player at the measured offsets (`±5/-7`, wall cling `±9/-4`), bites
+  immediately and every 60 frames for 140 frames; light sends it to state 4
+  (retreat up, 60-frame re-engage); collisions/stun use state 6 (60 frames)
+  and return to the perch.
+* **`dcpy/game.py`:** `game.darkness` ramps at 1/300 per frame toward 0 with
+  a live `$05` flame and toward 1 with none; area 7 (or `DC_DARK_ROOM=1`)
+  only.  `dcpy/render.py` draws the world overlay (48% black, the ROM `$1EF`)
+  and draws the baked `$05`/`$1D`/`$73` sheets per state; placeholders remain
+  only as a fallback when the sheets are absent.
+* **Art and capture:** `tools/oracle/capture_live_species.py` resumes a
+  save state, optionally replays a take log from the resume frame, and dumps
+  camera-anchored OAM/CGRAM/VRAM frames (WRAM camera `$00C0/$00C4` makes the
+  anchor independent of the player pose).  `tools/dc_extract/bake_dark_room.py`
+  normalises orientation (`$0A` mirror), deduplicates per state/cursor and
+  writes `enemy_05_*`, `enemy_1d_*`, `enemy_73_*` + `species_anim.json`
+  entries (`captures/dark_room` is a local oracle-derived dump; see §5).
+* **Checkers:** `tools/check_dark_room.py` (lifetime 164, ember cluster,
+  relight, 300-frame ramp, runtime lights) and `tools/check_dark_enemies.py`
+  (unit ghost wake/scan/chase/absorb/vanish + bat perch/wake/fly/retreat/
+  re-engage/stun/latch; runtime trace states) are in `run_regression.py`.
 
 The screenshots in `docs/dark_room_bright.png` / `dark_room_dark.png` are the
 port's area-7 frames at g200 and g600 (two flames lit, then darkness).
 
-## 5. Still to measure
+## 5. Still open
 
-* The exact ROM trigger that lights a brazier with fire (the port uses a
-  fireball box against the `$05` record).
-* The `$05` child offsets `$CAE7` (the ROM spawns up to four embers) and the
-  authentic sprite sheet.
-* The `$1D`/`$73` ROM state machines (`$82:BD25`, `$83:DD06`) and their real
-  animations; the port currently keeps the measured side, chase and contact.
+* The exact ROM trigger that lights a brazier with fire at range (the port
+  still uses a fireball box against the `$05` record; `objects_relight`).
+* `$1D`/`$73` animation-sheet state mapping is complete for captured states;
+  bat states 4/6/8 reuse the flight/perched poses and ghost state 6 reuses the
+  appears poses (no capture of those frames yet).  Ghost turn poses beyond the
+  first on-screen frame are clipped offscreen in the live take, so state 10
+  currently falls back to the shared full-body pose.  The timing values now
+  come from the room's WRAM animation scripts: anim 0 = 78 frames, anim 4 = 60 (kill 30,
+  rescan 60), anim 8 = 62, anim 10 = 64 (flip 40).
+* `captures/dark_room` is a local oracle-derived dump (like `species_top`):
+  regenerate it with `capture_live_species.py` and `bake_dark_room.py` when
+  running `tools/build_assets.sh` from scratch.
+* The fire-shot embers are spawned immediately in the port instead of being
+  staggered over 32 frames (one every 8 frames, `$82:9287`); the bat's
+  movement collision uses a solid-tile point probe in place of the ROM's
+  `$808C31`/`$808BED` helpers.

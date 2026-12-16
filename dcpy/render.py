@@ -420,7 +420,7 @@ def _draw_light_flame(x: float, y: float, timer: int) -> None:
 
 
 def _draw_ghost(x: float, y: float, timer: int) -> None:
-    """$1D placeholder silhouette until its OAM sheet is baked."""
+    """$1D fallback silhouette when the baked OAM sheet is absent."""
     bob = math.sin(timer * 0.09) * 2.0
     cx = lround(x)
     cy = lround(y - 18.0 + bob)
@@ -434,8 +434,37 @@ def _draw_ghost(x: float, y: float, timer: int) -> None:
     rl.DrawCircle(cx + 3, cy - 1, 1.6, rl.rgb(35, 45, 70))
 
 
+def _draw_dark_sheet(assets, o, x: float, y: float) -> bool:
+    """Draw a dark-room species ($05/$1D/$73) from its baked sheet."""
+    sheet = assets_species_sheet(assets, o.species)
+    if sheet is None or not sheet.frames:
+        return False
+    slot = species_state_slot(o.species, o.state)
+    frame = _species_default_frame(sheet, o.timer)
+    if sheet.has_states and 0 <= slot < DC_SPECIES_STATES and \
+            sheet.states[slot]:
+        frame = _species_cycle_frame(sheet, sheet.states[slot], o.timer)
+    if frame < 0 or frame >= len(sheet.frames):
+        return False
+    sf = sheet.frames[frame]
+    tex = sf.texture
+    anchor_x = float(sf.anchor_x)
+    if o.facing < 0 and rl.IsTextureValid(sf.flipped):
+        tex = sf.flipped
+        if sf.flipped.width > 0:
+            anchor_x = float(sf.flipped.width) - anchor_x
+    if not rl.IsTextureValid(tex):
+        return False
+    src = rl.Rectangle(0, 0, float(tex.width), float(tex.height))
+    dst = rl.Rectangle(x - anchor_x, y - float(sf.anchor_y),
+                       float(tex.width), float(tex.height))
+    rl.DrawTexturePro(tex, src, dst, rl.Vector2(0, 0), 0.0,
+                      _species_tint(o))
+    return True
+
+
 def _draw_bat(x: float, y: float, timer: int) -> None:
-    """$73 placeholder silhouette until its OAM sheet is baked."""
+    """$73 fallback silhouette when the baked OAM sheet is absent."""
     cx = lround(x)
     cy = lround(y - 10.0)
     flap = 3 + ((timer // 5) & 1) * 3
@@ -462,14 +491,17 @@ def _draw_objects(assets, camera, objects) -> None:
         x = o.x_fx / 256.0 - camera.x
         y = o.y_fx / 256.0 - camera.y
 
-        if o.species == 0x05:
-            _draw_light_flame(x, y, o.timer)
-            continue
-        if o.species == 0x1D:
-            _draw_ghost(x, y, o.timer)
-            continue
-        if o.species == 0x73:
-            _draw_bat(x, y, o.timer)
+        if o.species in (0x05, 0x1D, 0x73):
+            if o.hidden:
+                continue
+            if _draw_dark_sheet(assets, o, x, y):
+                continue
+            if o.species == 0x05:
+                _draw_light_flame(x, y, o.timer)
+            elif o.species == 0x1D:
+                _draw_ghost(x, y, o.timer)
+            else:
+                _draw_bat(x, y, o.timer)
             continue
 
         if o.type == LEVEL_OBJECT_UNKNOWN:

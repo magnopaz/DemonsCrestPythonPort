@@ -43,7 +43,54 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--prune", action="store_true",
                     help="replace species_anim.json instead of merging; the "
                          "default preserves hand-baked entries such as bosses")
+    ap.add_argument("--cluster", action="store_true",
+                    help="pick the connected OAM cluster nearest the object "
+                         "instead of every sprite in the radius window; needed "
+                         "when several objects of a species are on screen")
+    ap.add_argument("--cluster-gap", type=float, default=6.0,
+                    help="bbox gap (px) that still joins two OAM parts")
+    ap.add_argument("--cluster-max-distance", type=float, default=24.0,
+                    help="skip a frame when the nearest cluster is farther "
+                         "than this from the object origin (px)")
     return ap.parse_args()
+
+
+def sprite_clusters(sprites, gap: float = 6.0, same_palette: bool = False):
+    """Group sprites whose bounding boxes touch within `gap` pixels."""
+    boxes = [(s.x, s.y, s.x + s.size, s.y + s.size) for s in sprites]
+    parent = list(range(len(sprites)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def union(i: int, j: int) -> None:
+        ri, rj = find(i), find(j)
+        if ri != rj:
+            parent[rj] = ri
+
+    def touches(a, b) -> bool:
+        return not (a[2] + gap < b[0] or b[2] + gap < a[0] or
+                    a[3] + gap < b[1] or b[3] + gap < a[1])
+
+    for i in range(len(sprites)):
+        for j in range(i + 1, len(sprites)):
+            if same_palette and sprites[i].palette != sprites[j].palette:
+                continue
+            if touches(boxes[i], boxes[j]):
+                union(i, j)
+    groups: dict[int, list] = {}
+    for i, s in enumerate(sprites):
+        groups.setdefault(find(i), []).append(s)
+    return list(groups.values())
+
+
+def box_distance(box, px: float, py: float) -> float:
+    dx = max(box[0] - px, 0.0, px - box[2])
+    dy = max(box[1] - py, 0.0, py - box[3])
+    return (dx * dx + dy * dy) ** 0.5
 
 
 def load_frame(path: Path):
@@ -117,7 +164,13 @@ def main() -> int:
             sprites = parse_oam(oam, obsel)
             obj_world = state["object_world"]
             player_world = state["player_world"]
-            if use_manifest_offset:
+            if "camera" in state:
+                # Live capture: the WRAM camera ($00C0/$00C4) is the exact
+                # world->screen offset, independent of the player's pose.
+                offset = tuple(state["camera"])
+                player_screen = (player_world[0] - offset[0],
+                                 player_world[1] - offset[1])
+            elif use_manifest_offset:
                 # The pre-injection capture measured the player anchor while
                 # only the player was present. Re-deriving it from the
                 # post-injection frame is what let a palette-7 species become
@@ -146,6 +199,23 @@ def main() -> int:
                 if intersects(s.x, s.y, s.size, s.size, player_box):
                     continue
                 chosen.append(s)
+            if args.cluster and chosen:
+                best_cluster = None
+                best_score = None
+                for cluster in sprite_clusters(chosen, args.cluster_gap,
+                                               same_palette=True):
+                    box = (min(s.x for s in cluster),
+                           min(s.y for s in cluster),
+                           max(s.x + s.size for s in cluster),
+                           max(s.y + s.size for s in cluster))
+                    score = box_distance(box, obj_screen[0], obj_screen[1])
+                    if best_score is None or score < best_score:
+                        best_score = score
+                        best_cluster = cluster
+                if best_score is not None and \
+                        best_score > args.cluster_max_distance:
+                    continue
+                chosen = best_cluster or []
             if not chosen:
                 continue
             obj_base = (obsel & 7) << 13
@@ -203,7 +273,8 @@ def main() -> int:
             })
         if frames:
             out_species[key] = {"species": species, "frames": frames,
-                                "source": f"capture_species {key}"}
+                                "source": entry.get(
+                                    "source", f"capture_species {key}")}
             print(f"  species {key}: {len(frames)} pose(s) "
                   f"{[f['texture'] for f in frames]}")
 

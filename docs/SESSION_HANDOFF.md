@@ -1351,3 +1351,45 @@ a 2/12. 16/20/22 não aparecem nesta luta. O state 8 fica com y negativo no
 fim, provável fuga/saída; não copiar sem `$1DD2/$1DCE`. Documentado em
 `docs/ARMA_AI.md`; não se portou nada novo para não inventar a fase não
 exercitada.
+
+
+## Área 7: máquinas do `$1D`/`$73`, embers do `$05` e arte (2026-12-15)
+
+**Medido do `dark_place.sav` + `input_log.jsonl`** (`capture_live_species.py`
+retoma o savestate, faz replay do log a partir do frame de resume e guarda
+OAM/CGRAM/VRAM com a câmara WRAM `$00C0/$00C4`):
+
+- **`$05`**: vida exacta `$38 = 0xA4` (164 frames); o tiro de fogo cria o
+  pai + 4 embers nos desvios `$CAE7` medidos `(-25,-6)/(+25,-6)/(-9,+7)/(+9,+7)`;
+  o relight de braseiro continua a ser o do port.
+- **`$1D`** (`$82:BD25`): 6 estados 0/2/4/6/8/10. estado 0 escondido
+  (`$0C` bit7) acorda com o jogador a <120 px X e <112 px Y e `$1D51 != 0`;
+  estado 2 toca anim 0 (`$7F:03C4`, 78 frames) e no fim procura a chama
+  `$05` mais próxima por `|dx|+|dy|`; estado 10 é a viragem (anim 10,
+  `$7F:0418`, 64 updates, espelho vira no update 40); estado 4 persegue com
+  `$809D8E/$809EE3` row `$7E` (máx 0.75 px/f) e a soma <12 passa ao estado 6
+  (anim 4 `$7F:03EC`, 60 updates, apaga a chama no update 30 e volta a
+  procurar no 60); estado 8 desaparece em 62 frames (`$7F:0406`) e volta ao 0
+  escondido.
+- **`$73`** (`$83:DD06`): 5 estados 0/2/4/6/8. estado 0 espera escuro
+  (`$1D51==0`), jogador na caixa `$81:E9D4` (96×80 + meias do jogador) e
+  código de direcção sem bit `$10`; estado 2 voa com `$809EE3` row 0, re-aponta
+  de 4 em 4 frames (passo ±1 no código de 32 direcções), animação de viragem
+  8 frames, RNG a cada 15 re-apontamentos para o dash de 30 frames (`$45`),
+  agarra em contacto (caixa `$81:E9C1` 7×9) → estado 8 que segue o jogador
+  (`±5,-7`, wall cling `±9,-4`), morde logo e a cada 60 frames durante 140;
+  luz/collision → estado 4 (sobe, colisão→estado 6 60 frames, desprende com
+  contagem de 60 frames para re-engajar).
+- **Arte**: `bake_dark_room.py` normaliza a orientação pelo bit `$0A` (o
+  `extract_species.py` ganhou `--cluster`/câmara), coze 4 poses `$05`, 8
+  poses `$1D` e 4 poses `$73` com `states` por número de estado; o render
+  desenha os sheets (placeholders ficam só como fallback).
+- **Checkers**: `check_dark_room.py` (vida 164, cluster de embers, relight,
+  rampa, runtime) e `check_dark_enemies.py` reescrito (unit ghost/bat +
+  runtime 500 frames com `DC_HOLD_PLAYER=240,330`; vê estados 0/2/4/8/10 no
+  `$1D` e 0/2/4/8 no `$73`). `tools/build_assets.sh` chama o baker se
+  `captures/dark_room` existir. Ver `docs/DARK_ROOM.md` §4/§5.
+- **Por fazer:** estados `$73` 4/6/8 e `$1D` 6 sem poses próprias (reutilizam
+  estados vizinhos), as poses de viragem do `$1D` para lá da primeira (o take
+  corta-as fora do ecrã) e a arte do `$05` no variante de fogo (`$0A=$60`) se
+  diferir do braseiro.

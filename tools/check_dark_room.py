@@ -82,8 +82,7 @@ def unit_pass() -> list[str]:
     if pool.light_count != 2:
         errors.append(f"light_count {pool.light_count}, want 2")
 
-    # Expiry: the measured $38 lifetime is 0xA4 (164 frames); the port uses a
-    # slightly longer 240-frame slice until the child embers are measured.
+    # Expiry: the measured $38 lifetime is 0xA4 (164 frames).
     for _ in range(LIGHT_LIFETIME):
         objects_update(pool, level, SimpleNamespace(x=0.0, y=0.0))
     if _count_lights(pool) != 0:
@@ -106,11 +105,21 @@ def unit_pass() -> list[str]:
     if not proj.active:
         errors.append("a shot at an already-lit brazier was consumed")
 
-    # A fire shot in the dark room also creates a light at its own position.
+    # A fire shot in the dark room creates the measured light cluster: the
+    # parent plus four embers at the $CAE7 offsets (-25,-6), (+25,-6),
+    # (-9,+7), (+9,+7).
     if not objects_light_from_fire(pool, 300.0, 100.0):
         errors.append("the fire shot did not create a light")
-    if _count_lights(pool) != 2:
-        errors.append(f"after fire light {_count_lights(pool)} flames, want 2")
+    if _count_lights(pool) != 6:
+        errors.append(f"after fire light {_count_lights(pool)} flames, want 6")
+    ember_pts = {(300.0 + dx, 100.0 + dy) for dx, dy in
+                 ((-25.0, -6.0), (25.0, -6.0), (-9.0, 7.0), (9.0, 7.0))}
+    present = {(o.x_fx / 256.0, o.y_fx / 256.0)
+               for o in pool.slots
+               if o.active and o.species == LIGHT_SPECIES}
+    missing = ember_pts - present
+    if missing:
+        errors.append(f"fire light missing embers at {sorted(missing)}")
 
     # Darkness ramp: 300 frames from 0 to 1 with no flame, and back with one.
     for o in pool.slots:

@@ -134,6 +134,14 @@ if [ -d "$ROOT/captures/species_top" ]; then
       --dump "$ROOT/captures/species_top" --out "$OUT"
 fi
 
+# Dark-room species ($05 flame, $1D ghost, $73 bat) from the live-capture dump
+# (camera-anchored OAM + per-state poses), optional like species_top.
+if [ -d "$ROOT/captures/dark_room" ]; then
+  echo "== dark room species capture: baking \$05/\$1D/\$73 =="
+  "$PY" tools/dc_extract/bake_dark_room.py \
+      --dump "$ROOT/captures/dark_room" --out "$OUT"
+fi
+
 # Ground props (urns, crest pickups) sit on their object's centre; the CHR-tile
 # bake wrote anchor_y 27/26 for 16 px art and they floated in mid-air.
 for sp in 57 2d 2e 49; do
