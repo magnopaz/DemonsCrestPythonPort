@@ -8,12 +8,13 @@ Measured from the complete stage-II take (`docs/DARK_ROOM.md`):
     $52, 0xA4-frame lifetime;
   * while $1D53 > 0 the ROM's color-math fixed colour is 0 (bright); with no
     flame it ramps linearly to $1EF (0x21 every 20 frames);
-  * a fireball can light an expired brazier again; a fire shot creates a
-    parent flame which drops four embers every 8 frames at the $CAE7 offsets.
+  * the fireball handler ($82:E4A3) spawns a $05 flame at the projectile when
+    its current terrain attribute ($0016) is $1C (plain, near the braziers) or
+    $1D (ember parent, dropping four embers every 8 frames at $CAE7 offsets).
 
 This checker covers the port slice:
-  unit      two lights spawn, expire, a fireball relights one, darkness
-            ramps up/down at the measured 1/300-per-frame rate
+  unit      two lights spawn, expire, a projectile over a $1C/$1D terrain
+            tile spawns the right flame, darkness ramps at 1/300 per frame
   runtime   area 7 for 600 frames: lights 2 -> 0 and darkness > 0.5
 
 Exit 77 when the binary or assets are missing.
@@ -40,8 +41,8 @@ sys.path.insert(0, str(ROOT))
 from dcpy import game as G  # noqa: E402
 from dcpy.consts import LEVEL_OBJECT_UNKNOWN  # noqa: E402
 from dcpy.object import (LIGHT_LIFETIME, LIGHT_SPECIES, ObjectPool,  # noqa: E402
-                         _count_lights, _spawn_light, objects_init,
-                         objects_light_from_fire, objects_relight,
+                         _count_lights, _spawn_light,
+                         objects_fire_shot_lights, objects_init,
                          objects_update)
 
 AREA = 7
@@ -57,6 +58,13 @@ def parse_args() -> argparse.Namespace:
 
 
 def _level():
+    width, height = 64, 16
+    attrs = bytearray(width * height)
+    # Area-7 special terrain tiles: $1C at the two brazier cells and $1D at
+    # the ceiling emitter cells in room_area7.json.
+    for tx, ty, attr in ((7, 8, 0x1C), (11, 8, 0x1C),
+                         (25, 6, 0x1D), (42, 7, 0x1D)):
+        attrs[ty * width + tx] = attr
     return SimpleNamespace(
         area_id=AREA,
         objects=[SimpleNamespace(species=LIGHT_SPECIES, flags=0,
@@ -67,8 +75,8 @@ def _level():
                                  x=184.0, y=136.0)],
         spawners=[], play_min_x=0.0, play_max_x=2048.0,
         world_w=2048.0, world_h=512.0, spawns=[],
-        collision=SimpleNamespace(cell=16, width=1, height=1,
-                                  attrs=bytearray(1)),
+        collision=SimpleNamespace(cell=16, width=width, height=height,
+                                  attrs=attrs),
         bg=[], bg_count=0, sprites=[], transitions=[])
 
 
@@ -89,37 +97,44 @@ def unit_pass() -> list[str]:
     if _count_lights(pool) != 0:
         errors.append("the flames did not expire")
 
-    # Relight: a fireball at the first brazier spawns the flame and consumes
-    # the shot; a second shot at the same spot is not consumed while lit.
+    dummy_player = SimpleNamespace(x=0.0, y=0.0)
+    # Terrain $1C (brazier cell): the projectile spawns a plain $03=0 flame at
+    # its own position and is not consumed; no embers follow.
     proj = SimpleNamespace(active=True, x_fx=int(120 * 256),
                            y_fx=int(136 * 256))
     shots = SimpleNamespace(slots=[proj])
-    objects_relight(pool, level, shots)
+    if objects_fire_shot_lights(pool, level, shots) != 1:
+        errors.append("tile $1C did not spawn a flame")
     if _count_lights(pool) != 1:
-        errors.append(f"relight spawned {_count_lights(pool)} flames, want 1")
-    if proj.active:
-        errors.append("the relighting fireball was not consumed")
-    proj.active = True
-    objects_relight(pool, level, shots)
-    if _count_lights(pool) != 1:
-        errors.append("the already-lit brazier was lit twice")
+        errors.append(f"tile $1C spawned {_count_lights(pool)} flames, want 1")
     if not proj.active:
-        errors.append("a shot at an already-lit brazier was consumed")
+        errors.append("a tile-triggered fireball was consumed")
+    for _ in range(32):
+        objects_update(pool, level, dummy_player)
+    if _count_lights(pool) != 1:
+        errors.append("tile $1C plain flame dropped embers")
+    if objects_fire_shot_lights(pool, level, shots) != 0:
+        errors.append("a light was stacked on the same tile")
 
-    # A fire shot in the dark room creates the parent light first, then drops
-    # the four $CAE7 embers every 8 frames (updates 8/16/24/32).
-    if not objects_light_from_fire(pool, 300.0, 100.0):
-        errors.append("the fire shot did not create a light")
+    # Empty terrain spawns nothing.
+    proj.x_fx, proj.y_fx = int(200 * 256), int(136 * 256)
+    if objects_fire_shot_lights(pool, level, shots) != 0:
+        errors.append("empty terrain spawned a flame")
+
+    # Terrain $1D (ceiling emitter): parent + four $CAE7 embers on updates
+    # 8/16/24/32.
+    proj.x_fx, proj.y_fx = int(408 * 256), int(100 * 256)
+    if objects_fire_shot_lights(pool, level, shots) != 1:
+        errors.append("tile $1D did not spawn an ember parent")
     if _count_lights(pool) != 2:
-        errors.append(f"after fire light {_count_lights(pool)} flames, want 2")
-    dummy_player = SimpleNamespace(x=0.0, y=0.0)
+        errors.append(f"after $1D parent {_count_lights(pool)} flames, want 2")
     for tick, want in ((8, 3), (16, 4), (24, 5), (32, 6)):
         for _ in range(8):
             objects_update(pool, level, dummy_player)
         if _count_lights(pool) != want:
             errors.append(f"after fire update {tick}: {_count_lights(pool)} "
                           f"flames, want {want}")
-    ember_pts = {(300.0 + dx, 100.0 + dy) for dx, dy in
+    ember_pts = {(408.0 + dx, 100.0 + dy) for dx, dy in
                  ((-25.0, -6.0), (25.0, -6.0), (-9.0, 7.0), (9.0, 7.0))}
     present = {(o.x_fx / 256.0, o.y_fx / 256.0)
                for o in pool.slots
@@ -200,7 +215,8 @@ def main() -> int:
         for e in errors:
             print("  -", e)
         return 1
-    print("dark room: PASS (two $05 flames, lifetime, relight, 300-frame "
+    print("dark room: PASS (two $05 flames, lifetime, tile-triggered "
+          "fireballs, 300-frame "
           "darkness ramp)")
     return 0
 

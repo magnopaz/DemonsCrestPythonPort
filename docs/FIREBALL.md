@@ -17,10 +17,11 @@ disassembly confirmado por mim com `disasm_range.py`.
    (estado 8 = morto). Reprodução do dono: o tiro morre em
    **dx=+257 / dx=-1** (bordas nativas). Confirmado no disasm:
    `$82:E499 jsr $E6AC; bcs $E4A3` (continua vivo) / `E49E` (mata).
-4. **Voo** (`$82:E4A3`+): `jsl $809481` (mover/animar com x=`$31`,
-   a=`$34`); trilha de chamas: quando `$0016 ∈ {$1C,$1D}` faz
-   `jsl $82877B` (spawna registo de partícula, índice por direcção);
-   `$E4CB`: timer `$3A` decresce em 8-bit.
+4. **Voo** (`$82:E4A3`+): `jsl $809481` (`$94D3` lê o atributo do tile em
+   `$0016`); quando `$0016` é `$1C` ou `$1D` chama `$82877B` com espécie
+   `$05`, variante `$03=0` (`$1C`, chama simples) ou `$03=1` (`$1D`, pai que
+   larga os 4 embers `$CAE7` a cada 8 frames) na posição do projétil, sem o
+   consumir; `$E4CB`: timer `$3A` decresce em 8-bit.
 5. **O teste de acerto tiro↔inimigo NÃO está extraído** — deve estar
    dentro de `$809481` ou no despacho seguinte. Próximo passo.
 

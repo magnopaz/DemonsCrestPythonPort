@@ -28,7 +28,8 @@ from .consts import (
     OBJECT_NONE, OBJECT_NPC, OBJECT_PICKUP, OBJECT_PLATFORM, OBJECT_POOL_SIZE,
     OBJECT_TALISMAN, OBJECT_URN, SFX_NAME_TO_ID,
 )
-from .level import level_floor_at, level_is_solid_at, level_is_wall_at
+from .level import (level_attr_at, level_floor_at, level_is_solid_at,
+                    level_is_wall_at)
 from .util import as_int, eprint, env, env_flag, float_to_fx, fx_to_float
 
 FX_ONE = 256
@@ -48,12 +49,15 @@ HEART_HALF = 8.0
 LIGHT_SPECIES = 0x05
 LIGHT_LIFETIME = 0xA4
 LIGHT_FLAGS = 0x52
-RELIGHT_RADIUS_X = 20.0
-RELIGHT_RADIUS_Y = 26.0
 LIGHT_EMBER_OFFSETS = ((-25.0, -6.0), (25.0, -6.0),
                        (-9.0, 7.0), (9.0, 7.0))
 LIGHT_EMBER_START = 0x20      # $3A = 0x20 for fire-shot variant ($03 == 1)
 LIGHT_EMBER_INTERVAL = 8      # $82:928A AND #$0007
+# $82:E4A3: a player fireball whose current tile attribute ($0016 from
+# $809481/$94D3) is $1C or $1D spawns a $05 flame at its position; $1D passes
+# variant $03=1 (ember parent), $1C passes variant 0 (plain flame).
+LIGHT_TILE_PLAIN = 0x1C
+LIGHT_TILE_EMBER = 0x1D
 
 # Area-7 enemies, ported from the ROM handlers (docs/DARK_ROOM.md):
 # $1D ghost ($82:BCF9 init, $82:BD25 update) is a light-side flame eater:
@@ -431,42 +435,31 @@ def _light_update(pool: ObjectPool, o: Object) -> None:
                     o.y_fx + int(dy) * FX_ONE)
 
 
-def _has_light_near(pool: ObjectPool, x_fx: int, y_fx: int) -> bool:
-    for o in pool.slots:
-        if o.active and o.species == LIGHT_SPECIES:
-            if abs(o.x_fx - x_fx) < 8 * FX_ONE and \
-                    abs(o.y_fx - y_fx) < 8 * FX_ONE:
-                return True
-    return False
+def objects_fire_shot_lights(pool: ObjectPool, level, projectiles) -> int:
+    """$82:E4A3: fireball-over-tile -> $05 flame spawn.
 
-
-def objects_relight(pool: ObjectPool, level, projectiles) -> None:
-    """Let a fireball relight a dark-room brazier.
-
-    In the measured take the two $05 records are the brazier light spots at
-    (120,136) and (184,136).  When their flame expires the room darkens; the
-    player's fire is what brings it back.  The exact ROM trigger is still
-    unmeasured, so the port uses the fireball's occasional-hit box against the
-    record position and consumes that shot.
+    The player projectile's own handler looks up the terrain attribute at its
+    position (`$809481` -> `$94D3`, result in `$0016`).  Attribute `$1C`
+    (near the braziers in area 7) spawns the plain `$03=0` flame; `$1D` (the
+    ceiling emitter tiles) spawns the `$03=1` ember parent.  The light is
+    created at the projectile position and the shot is not consumed.
     """
+    spawned = 0
     for p in projectiles.slots:
         if not p.active:
             continue
         px = fx_to_float(p.x_fx)
         py = fx_to_float(p.y_fx)
-        for src in getattr(level, "objects", None) or []:
-            if src.species != LIGHT_SPECIES:
-                continue
-            if abs(px - src.x) > RELIGHT_RADIUS_X or \
-                    abs(py - src.y) > RELIGHT_RADIUS_Y:
-                continue
-            x_fx = float_to_fx(src.x)
-            y_fx = float_to_fx(src.y)
-            if _has_light_near(pool, x_fx, y_fx):
-                continue
-            _spawn_light(pool, src)
-            p.active = False
-            break
+        attr = level_attr_at(level, px, py)
+        if attr == LIGHT_TILE_EMBER:
+            variant = 1
+        elif attr == LIGHT_TILE_PLAIN:
+            variant = 0
+        else:
+            continue
+        if objects_light_from_fire(pool, px, py, variant=variant):
+            spawned += 1
+    return spawned
 
 
 def _spawn_dark_enemy(pool: ObjectPool, src) -> None:
@@ -983,13 +976,15 @@ def _count_lights(pool: ObjectPool) -> int:
                if o.active and o.species == LIGHT_SPECIES)
 
 
-def objects_light_from_fire(pool: ObjectPool, x: float, y: float) -> bool:
-    """A fire shot in the dark room starts the $05 light cluster.
+def objects_light_from_fire(pool: ObjectPool, x: float, y: float,
+                            variant: int = 1) -> bool:
+    """Spawn the `$05` flame that `$82:91DD` makes for a fireball tile.
 
-    `$82:91DD` with variant `$03 == 1` creates the parent flame with
+    Variant `$03 == 1` (`$1D` tile) creates the parent flame with
     `$3A = 0x20`; `_light_update` then drops the four embers every 8 frames
     at the `$CAE7` offsets `(-25,-6)`, `(+25,-6)`, `(-9,+7)`, `(+9,+7)`.
-    Refuses to stack while a light is already close.
+    Variant 0 (`$1C` tile) is a plain flame with no ember schedule.  Refuses
+    to stack while a light is already close.
     """
     x_fx = float_to_fx(x)
     y_fx = float_to_fx(y)
@@ -1001,8 +996,9 @@ def objects_light_from_fire(pool: ObjectPool, x: float, y: float) -> bool:
     parent = _spawn_light_at(pool, x_fx, y_fx)
     if parent is None:
         return False
-    parent.ember_timer = LIGHT_EMBER_START
-    parent.ember_count = 0
+    if variant == 1:
+        parent.ember_timer = LIGHT_EMBER_START
+        parent.ember_count = 0
     return True
 
 

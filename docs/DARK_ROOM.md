@@ -95,10 +95,14 @@ So the measured rule is **dark -> bats, light -> ghost**, as in the user note.
 
 * **`$05` flame, measured exactly:** init `$82:91DD` sets `$38 = 0xA4`
   (164 frames; the port used 240 until the live capture measured it) and
-  `$1D53++`; expiry decrements the count.  A fire shot creates the measured
-  cluster: the parent starts with `$3A = 0x20` and drops four embers every
-  8 frames (updates 8/16/24/32) at the `$CAE7` offsets `(-25,-6)`,
-  `(+25,-6)`, `(-9,+7)`, `(+9,+7)` (`objects_light_from_fire`).
+  `$1D53++`; expiry decrements the count.  The player fireball handler
+  (`$82:E4A3`) reads the terrain attribute at the projectile (`$809481` ->
+  `$94D3` -> `$0016`): attribute `$1C` (brazier cells) spawns a plain
+  variant-0 flame, while `$1D` (ceiling emitter cells) spawns a variant-1
+  parent with `$3A = 0x20` that drops four embers every 8 frames (updates
+  8/16/24/32) at the `$CAE7` offsets `(-25,-6)`, `(+25,-6)`, `(-9,+7)`,
+  `(+9,+7)` (`objects_fire_shot_lights`/`objects_light_from_fire`).  The
+  shot is not consumed.
 * **`$1D` ghost** (`_ghost_update`, ROM `$82:BD25`, six states 0/2/4/6/8/10):
   starts hidden in state 0; wakes when light > 0 and the player is inside
   120×112; state 2 plays anim 0 (`$7F:03C4`, 78 frames) and at the loop
@@ -132,8 +136,9 @@ So the measured rule is **dark -> bats, light -> ghost**, as in the user note.
   normalises orientation (`$0A` mirror), deduplicates per state/cursor and
   writes `enemy_05_*`, `enemy_1d_*`, `enemy_73_*` + `species_anim.json`
   entries (`captures/dark_room` is a local oracle-derived dump; see §5).
-* **Checkers:** `tools/check_dark_room.py` (lifetime 164, ember cluster,
-  relight, 300-frame ramp, runtime lights) and `tools/check_dark_enemies.py`
+* **Checkers:** `tools/check_dark_room.py` (lifetime 164, `$1C`/`$1D`
+  fireball-tile triggers and ember cluster, 300-frame ramp, runtime lights)
+  and `tools/check_dark_enemies.py`
   (unit ghost wake/scan/chase/absorb/vanish + bat perch/wake/fly/retreat/
   re-engage/stun/latch; runtime trace states) are in `run_regression.py`.
 
@@ -142,8 +147,6 @@ port's area-7 frames at g200 and g600 (two flames lit, then darkness).
 
 ## 5. Still open
 
-* The exact ROM trigger that lights a brazier with fire at range (the port
-  still uses a fireball box against the `$05` record; `objects_relight`).
 * `$1D`/`$73` animation-sheet state mapping is complete for captured states;
   bat states 4/6/8 reuse the flight/perched poses and ghost state 6 reuses the
   appears poses (no capture of those frames yet).  Ghost turn poses beyond the

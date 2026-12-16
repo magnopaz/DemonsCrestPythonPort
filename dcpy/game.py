@@ -18,8 +18,8 @@ from .audio import (audio_get_volume, audio_init, audio_play, audio_set_track,
 from .camera import GameCamera, camera_focus, camera_init, camera_update
 from .input import Input, InputState, input_read
 from .level import level_load, level_load_area, level_unload
-from .object import ObjectPool, objects_check_projectiles, objects_init, \
-    objects_light_from_fire, objects_relight, objects_update
+from .object import ObjectPool, objects_check_projectiles, \
+    objects_fire_shot_lights, objects_init, objects_update
 from .player import (Player, player_animate, player_cycle_form, player_form_name,
                      player_init, player_update)
 from .projectile import (ProjectilePool, projectiles_init, projectiles_spawn,
@@ -854,10 +854,8 @@ def game_update_simulation(game: Game) -> None:
         projectiles_spawn(game.projectiles, game.player)
         game.player.shot_fired = False
         audio_play(C.SFX_SHOOT)
-        if game.level.area_id == 7 or env_flag("DC_DARK_ROOM"):
-            objects_light_from_fire(game.objects, game.player.x,
-                                    game.player.y - 8.0)
-    objects_relight(game.objects, game.level, game.projectiles)
+    if game.level.area_id == 7 or env_flag("DC_DARK_ROOM"):
+        objects_fire_shot_lights(game.objects, game.level, game.projectiles)
     objects_check_projectiles(game.objects, game.projectiles, game.player)
     objects_update(game.objects, game.level, game.player)
     game_update_darkness(game)

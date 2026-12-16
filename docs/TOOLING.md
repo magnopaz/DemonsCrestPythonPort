@@ -441,9 +441,9 @@ last sample at or before each guest frame. See `docs/TAKES.md` §8.
 ## Dark room and water-crest checks
 
 `tools/check_dark_room.py` covers the area-7 slice: the two `$05` braziers,
-the measured 164-frame lifetime (`$38 = $A4`), the fire-shot ember cluster,
-fireball relight, the measured 300-frame darkness ramp and a runtime
-`DC_TRACE_DARK` pass.
+the measured 164-frame lifetime (`$38 = $A4`), the `$1C`/`$1D`
+fireball-tile ember trigger, the measured 300-frame darkness ramp and a
+runtime `DC_TRACE_DARK` pass.
 `tools/check_dark_enemies.py` covers the `$1D` ghost / `$73` bat state
 machines (wake/scan/orb turn/absorb/vanish; perch/wake/fly/retreat/
 re-engage/stun/latch), the runtime state trace and the baked-sheet contract.
