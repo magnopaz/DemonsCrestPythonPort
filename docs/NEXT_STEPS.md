@@ -420,7 +420,7 @@ caixa) e
   `check_dark_room.py`. Ver `docs/DARK_ROOM.md`.
 - **Actualização 2026-12-15:** `$05` agora tem a vida medida (`$38 = $A4`,
   164 frames) e o cluster de filhos `$CAE7` (−25/−6, +25/−6, −9/+7, +9/+7)
-  em `objects_light_from_fire`; `$1D` (seis estados: escondido→aparece→
+  em `objects_light_from_fire`, largados a cada 8 frames (updates 8/16/24/32); `$1D` (seis estados: escondido→aparece→
   varre chama→vira→persegue→absorve→desaparece) e `$73` (percha→acorda no
   escuro→voa/arma→retreat/stun→agarra ao jogador) foram portados de
   `$82:BD25`/`$83:DD06`, com arte cozida do `dark_place` (captura

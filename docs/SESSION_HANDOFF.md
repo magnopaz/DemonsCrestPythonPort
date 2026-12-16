@@ -1360,8 +1360,9 @@ retoma o savestate, faz replay do log a partir do frame de resume e guarda
 OAM/CGRAM/VRAM com a câmara WRAM `$00C0/$00C4`):
 
 - **`$05`**: vida exacta `$38 = 0xA4` (164 frames); o tiro de fogo cria o
-  pai + 4 embers nos desvios `$CAE7` medidos `(-25,-6)/(+25,-6)/(-9,+7)/(+9,+7)`;
-  o relight de braseiro continua a ser o do port.
+  pai (`$3A = 0x20`) que larga 4 embers a cada 8 frames (updates 8/16/24/32)
+  nos desvios `$CAE7` medidos `(-25,-6)/(+25,-6)/(-9,+7)/(+9,+7)`; o relight
+  de braseiro continua a ser o do port.
 - **`$1D`** (`$82:BD25`): 6 estados 0/2/4/6/8/10. estado 0 escondido
   (`$0C` bit7) acorda com o jogador a <120 px X e <112 px Y e `$1D51 != 0`;
   estado 2 toca anim 0 (`$7F:03C4`, 78 frames) e no fim procura a chama

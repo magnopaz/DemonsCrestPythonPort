@@ -52,6 +52,8 @@ RELIGHT_RADIUS_X = 20.0
 RELIGHT_RADIUS_Y = 26.0
 LIGHT_EMBER_OFFSETS = ((-25.0, -6.0), (25.0, -6.0),
                        (-9.0, 7.0), (9.0, 7.0))
+LIGHT_EMBER_START = 0x20      # $3A = 0x20 for fire-shot variant ($03 == 1)
+LIGHT_EMBER_INTERVAL = 8      # $82:928A AND #$0007
 
 # Area-7 enemies, ported from the ROM handlers (docs/DARK_ROOM.md):
 # $1D ghost ($82:BCF9 init, $82:BD25 update) is a light-side flame eater:
@@ -187,6 +189,9 @@ class Object:
         self.target_slot = -1     # $4A: ghost target pool index
         self.sound_timer = 0      # $4A: bat latch sound cadence
         self.light_state_timer = 0  # $3C: bat RNG cadence (15 re-aims)
+        # $05 fire-shot ember schedule: $3A countdown, $3C spawned count.
+        self.ember_timer = -1     # -1 = not the fire-shot parent variant
+        self.ember_count = 0
         self.timer = 0
 
 
@@ -335,6 +340,8 @@ def _reset_object(o: Object) -> None:
     o.target_slot = -1
     o.sound_timer = 0
     o.light_state_timer = 0
+    o.ember_timer = -1
+    o.ember_count = 0
     o.timer = 0
 
 
@@ -366,13 +373,8 @@ def _spawn_urn(pool: ObjectPool, src) -> None:
     o.max_hp = 1
 
 
-def _spawn_light(pool: ObjectPool, src) -> None:
-    """Spawn one $05 flame at a brazier/light spot.
-
-    The ROM's $82:91DD init increments $1D53, sets flags $50 (live flags $52),
-    HP 1 and `$38 = $A4`; its update decrements $1D53 on expiry.  The flame is
-    damage 0 and never enters the contact tail.
-    """
+def _spawn_light_at(pool: ObjectPool, x_fx: int, y_fx: int):
+    """Allocate a $05 flame at an 8.8 position (shared by brazier/embers)."""
     o = _alloc(pool)
     if o is None:
         return None
@@ -381,10 +383,10 @@ def _spawn_light(pool: ObjectPool, src) -> None:
     o.type = OBJECT_ENEMY
     o.species = LIGHT_SPECIES
     o.flags = LIGHT_FLAGS
-    o.x_fx = float_to_fx(src.x)
-    o.y_fx = float_to_fx(src.y)
-    o.origin_x_fx = o.x_fx
-    o.origin_y_fx = o.y_fx
+    o.x_fx = x_fx
+    o.y_fx = y_fx
+    o.origin_x_fx = x_fx
+    o.origin_y_fx = y_fx
     o.hp = 1
     o.max_hp = 1
     o.damage = 0
@@ -393,11 +395,40 @@ def _spawn_light(pool: ObjectPool, src) -> None:
     return o
 
 
-def _light_update(o: Object) -> None:
-    """$82:9241's lifetime half: `$38` counts down from $A4, then expires."""
+def _spawn_light(pool: ObjectPool, src):
+    """Spawn one $05 flame at a brazier/light spot.
+
+    The ROM's $82:91DD init increments $1D53, sets flags $50 (live flags $52),
+    HP 1 and `$38 = $A4`; its update decrements $1D53 on expiry.  The flame is
+    damage 0 and never enters the contact tail.
+    """
+    return _spawn_light_at(pool, float_to_fx(src.x), float_to_fx(src.y))
+
+
+def _light_update(pool: ObjectPool, o: Object) -> None:
+    """$82:9241: `$38` lifetime and the fire-shot ember schedule.
+
+    A fire-shot parent starts with `$3A = 0x20`, `$3B = 0` and variant
+    `$03 == 1`.  Each frame `$3A` decrements; when `$3A & 7 == 0` the ROM
+    increments `$3C` and, while it is below 5, spawns a `$05` child at
+    `$CAE7[($3C-1)*4]` relative to the parent (updates 8/16/24/32).
+    """
     o.timer += 1
     if o.timer >= LIGHT_LIFETIME:
         o.active = False
+        return
+    if o.ember_timer < 0:
+        return
+    o.ember_timer -= 1
+    if o.ember_timer < 0 or \
+            (o.ember_timer & (LIGHT_EMBER_INTERVAL - 1)) != 0:
+        return
+    o.ember_count += 1
+    if o.ember_count > len(LIGHT_EMBER_OFFSETS):
+        return
+    dx, dy = LIGHT_EMBER_OFFSETS[o.ember_count - 1]
+    _spawn_light_at(pool, o.x_fx + int(dx) * FX_ONE,
+                    o.y_fx + int(dy) * FX_ONE)
 
 
 def _has_light_near(pool: ObjectPool, x_fx: int, y_fx: int) -> bool:
@@ -953,12 +984,12 @@ def _count_lights(pool: ObjectPool) -> int:
 
 
 def objects_light_from_fire(pool: ObjectPool, x: float, y: float) -> bool:
-    """A fire shot in the dark room becomes a $05 light cluster.
+    """A fire shot in the dark room starts the $05 light cluster.
 
-    The dark_place trace shows the fire-shot flame at e.g. (408,100) plus
-    four embers stepping out every 8 frames at the measured offsets
-    (-25,-6), (+25,-6), (-9,+7), (+9,+7).  The port spawns the parent and the
-    four embers together and refuses to stack while a light is already close.
+    `$82:91DD` with variant `$03 == 1` creates the parent flame with
+    `$3A = 0x20`; `_light_update` then drops the four embers every 8 frames
+    at the `$CAE7` offsets `(-25,-6)`, `(+25,-6)`, `(-9,+7)`, `(+9,+7)`.
+    Refuses to stack while a light is already close.
     """
     x_fx = float_to_fx(x)
     y_fx = float_to_fx(y)
@@ -967,10 +998,11 @@ def objects_light_from_fire(pool: ObjectPool, x: float, y: float) -> bool:
                 abs(o.x_fx - x_fx) < 36 * FX_ONE and \
                 abs(o.y_fx - y_fx) < 36 * FX_ONE:
             return False
-    if _spawn_light(pool, SimpleNamespace(x=x, y=y)) is None:
+    parent = _spawn_light_at(pool, x_fx, y_fx)
+    if parent is None:
         return False
-    for dx, dy in LIGHT_EMBER_OFFSETS:
-        _spawn_light(pool, SimpleNamespace(x=x + dx, y=y + dy))
+    parent.ember_timer = LIGHT_EMBER_START
+    parent.ember_count = 0
     return True
 
 
@@ -3277,7 +3309,7 @@ def objects_update(pool: ObjectPool, level, player) -> None:
             continue  # talkable but inert
 
         if o.species == LIGHT_SPECIES:
-            _light_update(o)
+            _light_update(pool, o)
             continue
 
         if o.species in (GHOST_SPECIES, BAT_SPECIES):

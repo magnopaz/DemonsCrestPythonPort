@@ -8,7 +8,8 @@ Measured from the complete stage-II take (`docs/DARK_ROOM.md`):
     $52, 0xA4-frame lifetime;
   * while $1D53 > 0 the ROM's color-math fixed colour is 0 (bright); with no
     flame it ramps linearly to $1EF (0x21 every 20 frames);
-  * a fireball can light an expired brazier again.
+  * a fireball can light an expired brazier again; a fire shot creates a
+    parent flame which drops four embers every 8 frames at the $CAE7 offsets.
 
 This checker covers the port slice:
   unit      two lights spawn, expire, a fireball relights one, darkness
@@ -105,13 +106,19 @@ def unit_pass() -> list[str]:
     if not proj.active:
         errors.append("a shot at an already-lit brazier was consumed")
 
-    # A fire shot in the dark room creates the measured light cluster: the
-    # parent plus four embers at the $CAE7 offsets (-25,-6), (+25,-6),
-    # (-9,+7), (+9,+7).
+    # A fire shot in the dark room creates the parent light first, then drops
+    # the four $CAE7 embers every 8 frames (updates 8/16/24/32).
     if not objects_light_from_fire(pool, 300.0, 100.0):
         errors.append("the fire shot did not create a light")
-    if _count_lights(pool) != 6:
-        errors.append(f"after fire light {_count_lights(pool)} flames, want 6")
+    if _count_lights(pool) != 2:
+        errors.append(f"after fire light {_count_lights(pool)} flames, want 2")
+    dummy_player = SimpleNamespace(x=0.0, y=0.0)
+    for tick, want in ((8, 3), (16, 4), (24, 5), (32, 6)):
+        for _ in range(8):
+            objects_update(pool, level, dummy_player)
+        if _count_lights(pool) != want:
+            errors.append(f"after fire update {tick}: {_count_lights(pool)} "
+                          f"flames, want {want}")
     ember_pts = {(300.0 + dx, 100.0 + dy) for dx, dy in
                  ((-25.0, -6.0), (25.0, -6.0), (-9.0, 7.0), (9.0, 7.0))}
     present = {(o.x_fx / 256.0, o.y_fx / 256.0)
