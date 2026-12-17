@@ -1,5 +1,9 @@
 # Próximos passos para terminar o jogo
 
+> **Plano de fecho (2026-12-17): [`FINISH_PLAN.md`](FINISH_PLAN.md)** — estado
+> medido, definição de terminado (G1–G7) e fases F0–F7. Este doc continua a
+> ser a referência por item.
+
 *Escrito a 2026-11-03, no fim da sessão que fechou o Arma → Earth Crest →
 área 94 e o mapa em Mode 7. **Re-auditado a 2026-11-18** (Somulo/poço/HP
 fechados, overlay de rooms guardado; números re-medidos e itens velhos
