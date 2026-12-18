@@ -656,6 +656,17 @@ a ida para o mapa (20200) e **hp reposto a 6**; o `$28` só é limpo em 20280.
 A saída 14→94 **não existe em `room_area14.json`** (`transitions: []`): é uma
 saída de "estágio concluído" depois da morte do `$28`, não uma porta.
 
+### 15.3b A entrada na 14, a ignição e o tecto em chamas
+
+- 10090: entra na 14 em (1508,76); 10160: ecrã preto (carga); 10320: a
+  floresta ainda está verde; 10600: o ecrã passa todo a tons de vermelho
+  (ignição); 14000: as copas do topo já ardem. Há uma acção com guião ao entrar
+  (10210: state 30 sub 2, o jogador passa a (48,413); 10260: state 2) e o topo
+  do cenário passa a ser a faixa de árvores em chamas, que impede voar alto;
+  mantém-se até ao confronto com o `$28` (14820).
+- A 50 (`stage3again`) não tem essa faixa: é a mesma sala já queimada
+  (§17.3).
+
 ### 15.4 O que esta take não cobre
 
 Só um ramo. Não passa por **11, 13, 15, 26, 50, 51 nem 16** — a take antiga do
@@ -772,8 +783,16 @@ A **mesma** porta de 12 (x≈1510, y≈77) leva a **14** na take `stage3` e a
 em 16: o room JSON tem 16→14 em (72,152) e esta take faz **16→50** em
 (75,156). A 14, a 50 e a 51 são versões da mesma sala da floresta (o `$28` é o
 boss nas três). `room_area50.json` não tem transições nenhumas e
-`room_area12.json` só lista 14 e 15. O critério do jogo para escolher 14 ou 50
-está por medir (aparenta ser estado de mundo/visita).
+`room_area12.json` só lista 14 e 15.
+
+**O critério, dito pelo utilizador (2026-12-17):** a porta escolhe **14
+enquanto o `$28` ainda não tiver sido enfrentado; 50 depois** — não importa se
+o jogador ganhou ou perdeu. A **14** é a floresta a arder: ao entrar há uma
+pequena acção com guião (a ignição) e o tecto do cenário são as árvores em
+chamas, que **impedem voar alto** até ao confronto. A **50** é a mesma sala
+depois do incêndio: as copas em chamas já não existem, é o que sobrou do fogo.
+O port tem de guardar esta flag no save e aplicá-la ao destino das portas de
+12 e de 16 (14 na 1.ª vez, 50 nas seguintes).
 
 ### 17.4 Estágio III fechado nas três takes
 

@@ -1512,3 +1512,14 @@ frames, só input, gframe 0; save com hp 20). Análise com `scan_take` (passo
   (38 `$9C` + 12 `$10`, nunca visitada) e a 51 (cópia da 14, nunca visitada)
   não são rotas do estágio — não pedir takes delas. `FINISH_PLAN.md` §1.6 e §5
   actualizados; a próxima take a pedir é a do **estágio V (48–57)**.
+
+### Critério 14 vs 50 (dito pelo utilizador, 2026-12-17)
+
+A porta de 12/16 escolhe **14 enquanto o boss `$28` ainda não tiver sido
+enfrentado; 50 depois** — ganhe ou perca o jogador. A 14 é a floresta a arder:
+ao entrar há uma pequena acção com guião (ignição; na take `stage3`: 10090
+entra em (1508,76), 10210 state 30 e passa a (48,413), 10260 state 2) e o
+tecto do cenário são as árvores em chamas, que impedem voar alto até ao
+confronto. A 50 é a mesma sala depois do incêndio (sem as copas em chamas).
+O port precisa da flag no save + destino condicional das portas. Registado em
+`docs/TAKES.md` §15.3b / §17.3 e no `FINISH_PLAN.md` (F4, `$28`).

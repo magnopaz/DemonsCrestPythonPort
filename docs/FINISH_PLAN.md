@@ -84,8 +84,11 @@ As salas com mais placeholders: 26 (42), 30 (25), 29 (24), 25 (21),
   `stage3` e `stage3again` de 2026-12-17 mostram a luta inteira: `$28` + 14
   `$2A` + `$4B`, e a saída para o mapa). Está `unknown` no port; **a luta não
   usa o `$58`**, por isso o `$58` da `boss_table` (86) deve ser reexaminado.
-  14, 50 e 51 são a mesma arena em versões diferentes; a porta de 12/16 escolhe
-  14 ou 50 conforme o estado do jogo (por medir).
+  14, 50 e 51 são a mesma arena em versões diferentes: **14 na 1.ª vez** (com a
+  acção de ignição ao entrar e o tecto de árvores em chamas, que impede voar
+  alto) e **50 depois de o boss ter sido enfrentado** (ganhe ou perca — a
+  floresta já queimada, sem fogo no tecto). O critério é uma flag de save; o
+  port tem de aplicar ao destino das portas de 12 e 16 e o tecto da 14.
 - **Grewon** (`$13`, áreas 30/41/71): ainda placeholder (3 registos).
 
 ### 1.4 Áudio
@@ -246,6 +249,12 @@ variantes do Hippogriff (flags 2/4) → Arma 16–22 + chooser → Grewon `$13`.
 Cada um: take/save do combate → `measure_*.py`/trace → handler + arte →
 `check_<boss>.py` (fases, dano por forma, morte, gate/ending, lock). Sem take
 da luta, pedir primeiro (ver §5).
+
+**Estado do mundo do `$28`** (medido nas takes de 2026-12-17): flag de "boss
+já enfrentado" (ganhe ou perca) no save; portas de 12 e 16 → **14** antes,
+**50** depois; a 14 tem a acção de ignição ao entrar e o tecto de árvores em
+chamas que limita o voo até ao confronto; a 50 não. A morte do `$28` repõe o
+hp e devolve ao mapa **270 frames** depois (igual nas três takes).
 
 **Aceitação:** G4; `BOSS_STATUS` no placar sem nenhum "generic".
 
