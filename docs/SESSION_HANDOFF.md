@@ -1434,3 +1434,32 @@ da área 6 em `captures/rooms/save6b/wram.bin`:
   por frame de animação em `$81:DB62`/`$DBA7`; o port ainda usa a cauda
   genérica de contacto 14×18 e não aplica a caixa por frame. Também falta
   `$9D6F`/aux (espécie `$62`?), se for usado pela morte/reação.
+
+## Take `stage3` do utilizador (2026-12-17): ramo 10→12→14 e o boss `$28`
+
+Ficheiro: `build-trace/captures/stage3/rec_20261217_203934` (20 362 frames, só
+input, gframe 0). Analisada com `scan_take` (passo 10), `trace_stage --objects`
+a partir de 14000, `replay_capture` em 15000/16500/18000/19500/20150 e leitura
+do pool do `ref_*.wram.bin`. Detalhe em `docs/TAKES.md` §15.
+
+- Rota: boot → título (80) → **password (82, 60 s)** → 94 mapa → **10 → 12 →
+  14 → 94 (mapa)**. A 10→12→14 já era conhecida; nova é a **saída 14→mapa**
+  depois do boss (20200), com hp reposto a 6 — não está em `room_area14.json`
+  (`transitions: []`).
+- **Morte real na área 12**: hp 0 / state 16 em 8130 (595,174); hp 6 em 8290;
+  controlo em 8440; respawn em **(64,205)** em 8560 (≈430 frames).
+- **O boss da luta da área 14 é `$28`** (record ROM em (1920,176); também nas
+  salas 50/51/68). Pool: `$28` (slot 8, states 0x10→2/4/6/8/A/C/12/14/16/18,
+  subs 2/4/6), `$2A` (~30 chamas; 14 criadas no state 0x10), `$4B` (1–2,
+  fireballs), `$48`+`$8B` no fim (~20000). **`$58` não aparece** — o `$58` do
+  `BOSSES` (boss_table na 86) fica em dúvida; a luta do bosque é o `$28`.
+  O `$28` está hoje `unknown` no port.
+- Não cobre 11/13/15/26/50/51/16. Falta take do ramo 11→13→15 e da Scula (26).
+- Os frames das telas: 15000 (aves de fogo), 16500 (caveira em chamas +
+  coluna de fogo), 18000/19500 (caveira), 20150 (fim, floresta a arder),
+  2000/3000 (password), 4800 (mapa).
+
+Plano actualizado (`docs/FINISH_PLAN.md`): F4 ganha o ticket `$28` (primeiro,
+já há take); §5 passa a pedir só o ramo 11→13→15 e a 26; nota de que os
+estágios são grafos (cobertura por ramo, não por estágio). Regressão
+inalterada (falha só no áudio, 8 faixas).

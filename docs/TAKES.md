@@ -600,3 +600,67 @@ de `--shift -1` para replay exacto. Isto aplica-se a todas as takes anteriores
 ao commit de alinhamento (`46eef8f`). Route/object samples continuam úteis;
 conclusões que dependiam de timing de input (como a “morte” da
 `level2_again`) não.
+
+## 15. Take `stage3` (2026-12-17): ramo 10→12→14, morte/RETRY e o boss `$28` da área 14
+
+`build-trace/captures/stage3/rec_20261217_203934`, **20 362 frames**, só input
+(`frames/` vazio), formato já corrigido (gframe 0). Medida com
+`scan_take.py --step 10`, `trace_stage.py replay --from 14000 --objects`,
+`replay_capture.py` (frames 15000/16500/18000/19500/20150) e leitura directa
+do pool em `ref_*.wram.bin`.
+
+### 15.1 Rota
+
+| gframe | área | tempo | nota |
+|---|---|---|---|
+| 10–500 | 0 | 8,2 s | boot |
+| 510–850 | 80 | 5,7 s | ecrã de título |
+| 860–4460 | **82** | 60,0 s | **ecrã de password** (grelha 4×4, END/EXIT) |
+| 4470–4490 | 0 | 0,3 s | transitório da carga (o ecrã ainda é o password) |
+| 4500–5080 | 94 | 9,7 s | mapa do mundo |
+| 5090–6750 | **10** | 27,7 s | entrada do estágio III; x 0–1250 |
+| 6760–10080 | **12** | 55,3 s | **morte em 8130**; retry; x 4–1500 |
+| 10090–20190 | **14** | 168,3 s | travessia + **luta com o `$28`** (14820–~20000); sai para o mapa em 20200 |
+| 20200–20360 | 94 | 2,7 s | mapa; fim da take |
+
+A área 82 é de facto o ecrã de password (não gameplay): as 4×4 letras e o
+cursor em forma de adaga por cima de END/EXIT aparecem em `ref_2000/3000/4475`.
+
+### 15.2 Morte e RETRY (área 12)
+
+- 8130: hp 0, state 16, em (595,174).
+- 8220: sub 2; 8290: hp reposto a 6 (max); 8440: state 0; 8560: jogador em
+  **(64,205)** — o spawn 0 da sala 12 — já state 2.
+- Da morte ao controlo: **≈430 frames** (8130→8560).
+
+Isto dá à take uma morte/RETRY real (a `check_death_menu` já usa `DC_KILL_AT`).
+
+### 15.3 A luta da área 14 é o `$28`, não o `$58`
+
+O pool (`trace_stage --objects` + WRAM) mostra, do início ao fim da luta:
+
+| espécie | onde/papel medido |
+|---|---|
+| **`$28`** | 1 objeto, slot 8; record ROM em (1920,176) na área 14 (e 1920,192 na 50, 1920,176 na 51, 1920,200 na 68). Aparece em **14820** em state 0 → 0x10 (spawna 14 `$2A`), depois 0x2/0x4/0x6/0x8, 0xA, 0xC (sub 2/4/6), 0x12, 0x14 (sub 0/2/4/6), 0x16, 0x18. Desaparece em ~20280. |
+| **`$2A`** | ~30 objetos vivos durante a luta (as chamas/partículas; 14 são criados de uma vez no state 0x10). |
+| **`$4B`** | 1–2 objetos (fireballs/aves de fogo), a partir de 15380; states 0/2/4/6, sub 2. |
+| `$48`, `$8B` | aparecem só em ~20000, no mesmo ponto (1849,208): efeito/morte. |
+
+**`$58` não aparece em nenhum sample da take.** O `$58` do `BOSSES`
+(injetado pela `boss_table` na sala 86) precisa de ser reexaminado; a luta da
+floresta em chamas é o `$28` (hoje `unknown` no port). O `$28` também tem
+record ROM nas salas 50 e 51 (as outras versões da floresta) e na 68.
+
+A luta dura **≈86 s** (14820 → ~20000), HP do jogador 6→5→4→2, e termina com
+a ida para o mapa (20200) e **hp reposto a 6**; o `$28` só é limpo em 20280.
+A saída 14→94 **não existe em `room_area14.json`** (`transitions: []`): é uma
+saída de "estágio concluído" depois da morte do `$28`, não uma porta.
+
+### 15.4 O que esta take não cobre
+
+Só um ramo. Não passa por **11, 13, 15, 26 (Scula), 50, 51 nem 16** — a take
+antiga do estágio III (`rec_stage3_trace`) cobre 10→12→14→50→16→50. Ou seja,
+do estágio III falta uma take do **ramo 11→13→15** e da **gruta da Scula (26)**.
+
+Os estágios não são lineares (vários bosses e ramos por direção): a cobertura
+tem de ser contada por **ramo/aresta**, não por estágio.
