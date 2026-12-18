@@ -658,9 +658,9 @@ saída de "estágio concluído" depois da morte do `$28`, não uma porta.
 
 ### 15.4 O que esta take não cobre
 
-Só um ramo. Não passa por **11, 13, 15, 26 (Scula), 50, 51 nem 16** — a take
-antiga do estágio III (`rec_stage3_trace`) cobre 10→12→14→50→16→50. Ou seja,
-do estágio III falta uma take do **ramo 11→13→15** e da **gruta da Scula (26)**.
+Só um ramo. Não passa por **11, 13, 15, 26, 50, 51 nem 16** — a take antiga do
+estágio III (`rec_stage3_trace`) cobre 10→12→14→50→16→50. O resto do estágio
+foi coberto pela `stage3-scula` (§16) e pela `stage3again` (§17).
 
 Os estágios não são lineares (vários bosses e ramos por direção): a cobertura
 tem de ser contada por **ramo/aresta**, não por estágio.
@@ -727,6 +727,61 @@ Pool durante a luta (slots 8/9/10):
 
 ### 16.4 O que falta do estágio III
 
-As takes de 2026-12-17 (`stage3` e `stage3-scula`) mais a antiga
-(`rec_stage3_trace`) cobrem 10, 11, 12, 13, 14, 15, 16 e 50. Faltam **26 e 51**
-(a 51 é a outra geometria da floresta, com `$28` e `$70` como a 14).
+As takes de 2026-12-17 (`stage3`, `stage3-scula` e `stage3again` — §17) mais a
+antiga (`rec_stage3_trace`) cobrem o estágio III inteiro: 10, 11, 12, 13, 14,
+15, 16 e 50. As salas 26 e 51 não são do estágio III (ver §17.4).
+
+## 17. Take `stage3again` (2026-12-17): 10→12→50→16→50 e o fecho do estágio III
+
+`build-trace/captures/stage3again/rec_20261217_223428`, **13 489 frames**
+(224,8 s), só input, gframe 0; save com hp máximo 20 (como a `stage3-scula`).
+Medida com `scan_take.py --step 10`, `trace_stage.py replay --from 9800`
+`--objects` (passo 20) e `replay_capture.py` em 11500/12300/12900/13100.
+
+### 17.1 Rota
+
+| gframe | área | tempo | nota |
+|---|---|---|---|
+| 10–510 | 0 | 8,3 s | boot |
+| 520–840 | 80 | 5,3 s | título |
+| 850–3460 | 82 | 43,5 s | ecrã de password |
+| 3470–3500 | 0 | 0,5 s | transitório |
+| 3510–3990 | 94 | 8,0 s | mapa |
+| 4000–5580 | **10** | 26,3 s | |
+| 5590–7020 | **12** | 23,8 s | 12→50 em (1510,77) |
+| 7030–9370 | **50** | 39,0 s | |
+| 9380–9810 | **16** | 7,2 s | 50→16 em (1621,332); pickup `$2E` em (208,170) |
+| 9820–13300 | **50** | 58,0 s | 16→50 em (75,156); **luta com o `$28`** ~11100–13040 |
+| 13310–13480 | 94 | 2,8 s | mapa em (1982,205); fim 13488 |
+
+### 17.2 O `$28` também é o boss da sala 50
+
+- O `$28` entra no pool em ~11100 (state 8 em (2111,194)); estados 2, 4, 0xC
+  (sub 4/6), 0x12 (sub 2), 0x14 (sub 4); chega a (1999,280).
+- Hits: hp 20→19 em **11520**; hp 19→20 em **13040** (boss morto); **13310**
+  área 94 (mapa). De novo **270 frames** entre o refill e o mapa — o mesmo
+  intervalo da Scula (18370→18640) e da take `stage3` (18370→18640).
+- A sala 50 tem o mesmo layout da 14 (2048×512), com `$28` em (1920,192) e o
+  `$49` em (560,240); a 51 é outra cópia (2048×512) com `$28` em (1920,176).
+- Captura 12300: a chama grande à direita, na clareira da floresta.
+
+### 17.3 O destino da porta de 12 (e de 16) depende do estado do jogo
+
+A **mesma** porta de 12 (x≈1510, y≈77) leva a **14** na take `stage3` e a
+**50** nesta: a `stage3` (save hp 6) fez 12→14; esta (hp 20) faz 12→50. O mesmo
+em 16: o room JSON tem 16→14 em (72,152) e esta take faz **16→50** em
+(75,156). A 14, a 50 e a 51 são versões da mesma sala da floresta (o `$28` é o
+boss nas três). `room_area50.json` não tem transições nenhumas e
+`room_area12.json` só lista 14 e 15. O critério do jogo para escolher 14 ou 50
+está por medir (aparenta ser estado de mundo/visita).
+
+### 17.4 Estágio III fechado nas três takes
+
+As três takes de 2026-12-17 (`stage3`, `stage3-scula`, `stage3again`) cobrem
+**10, 11, 12, 13, 14, 15, 16 e 50** — o estágio III inteiro. As salas **26 e
+51**, que o plano listava como "faltam", não pertencem às rotas do estágio:
+- 26 (2048×256; 42 `unknown`, sobretudo 38 `$9C`, e 12 `$10`) nunca é visitada
+  em nenhuma take; os records `$7B/$7C` que lá estão são da `boss_table`
+  (enganada — a Scula real é a sala 13, §16.3).
+- 51 (cópia da 14) nunca é visitada.
+Não pedir takes destas duas.

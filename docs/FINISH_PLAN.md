@@ -78,11 +78,14 @@ As salas com mais placeholders: 26 (42), 30 (25), 29 (24), 25 (21),
 - **Scula** (`$7B` + `$7C` + `$7F`): a take `stage3-scula` (2026-12-17) mostra a
   luta na **sala 13**, ao fundo à direita (record ROM do `$7B` em (1472,152)).
   O `$7C` não tem record ROM (só existe na 26 pela `boss_table`): **a arena 26
-  da Scula é engano**; o `$7B` também tem record na sala 74. Sem handler.
-- **`$28` (áreas 14/50/51/68)**: o boss da floresta em chamas (a take
-  `stage3` de 2026-12-17 mostra a luta inteira: `$28` + 14 `$2A` + `$4B`,
-  ~86 s, e a saída para o mapa). Está `unknown` no port; **a luta não usa o
-  `$58`**, por isso o `$58` da `boss_table` (86) deve ser reexaminado.
+  da Scula é engano** (a 26 nem é do estágio III); o `$7B` também tem record na
+  sala 74. Sem handler.
+- **`$28` (áreas 14/50/51/68)**: o boss da floresta em chamas (as takes
+  `stage3` e `stage3again` de 2026-12-17 mostram a luta inteira: `$28` + 14
+  `$2A` + `$4B`, e a saída para o mapa). Está `unknown` no port; **a luta não
+  usa o `$58`**, por isso o `$58` da `boss_table` (86) deve ser reexaminado.
+  14, 50 e 51 são a mesma arena em versões diferentes; a porta de 12/16 escolhe
+  14 ou 50 conforme o estado do jogo (por medir).
 - **Grewon** (`$13`, áreas 30/41/71): ainda placeholder (3 registos).
 
 ### 1.4 Áudio
@@ -112,13 +115,14 @@ As salas com mais placeholders: 26 (42), 30 (25), 29 (24), 25 (21),
   (os dados da ROM são mesmo zero); mas as salas de plataformas dos estágios
   V–VIII **nunca foram pisadas por uma take**. Não se sabe se estão completas.
 - 48 salas sem BG2 tilemap.
-- As takes existentes cobrem bem I–IV e partes de V. Estágio III: a take
-  antiga cobre 10→12→14→50→16→50; a `stage3` (2026-12-17) cobre 10→12→14
-  com a luta do `$28` e a saída para o mapa; e a `stage3-scula` (2026-12-17)
-  cobre 10→11→13→15→12 com a **luta da Scula na sala 13** e a saída para o
-  mapa. Faltam as salas **26 e 51**. Não há takes de 28–35, 43–45, 53, 56–90,
-  nem dos endings normal/good/true. **Os estágios não são lineares**: são
-  grafos com ramos e bosses múltiplos — a cobertura conta-se por ramo/aresta.
+- As takes existentes cobrem bem I–IV e partes de V. **Estágio III completo**
+  nas três takes de 2026-12-17 (`stage3` 10→12→14 com o boss `$28`; `stage3-scula`
+  10→11→13→15→12 com a Scula na 13; `stage3again` 10→12→50→16→50) mais a
+  antiga (10→12→14→50→16→50): áreas 10, 11, 12, 13, 14, 15, 16 e 50. As salas
+  26 e 51 não são do estágio III (26 tem $9C/$10 e nunca é visitada; 51 é
+  cópia da 14). Não há takes de 28–35, 43–45, 53, 56–90, nem dos endings
+  normal/good/true. **Os estágios não são lineares**: são grafos com ramos e
+  bosses múltiplos — a cobertura conta-se por ramo/aresta.
 
 ---
 
@@ -287,14 +291,14 @@ controla.
 
 ## 5. Caminho crítico: takes que faltam (pedir já)
 
-O que existe cobre I–IV e partes de V. Sem takes, cada boss/sala custa 2–3×
-(disasm às cegas). **Os estágios não são lineares** (vários bosses e ramos
-conforme a direção): o pedido é por ramo, não por estágio. Pedidos concretos,
-pela ordem do plano:
+O que existe cobre I–IV e partes de V. **O estágio III está fechado** pelas
+três takes de 2026-12-17 (10, 11, 12, 13, 14, 15, 16, 50; §17.4 do TAKES.md).
+Sem takes, cada boss/sala custa 2–3× (disasm às cegas). **Os estágios não são
+lineares** (vários bosses e ramos conforme a direção): o pedido é por ramo, não
+por estágio. Pedidos concretos, pela ordem do plano:
 
 | take | conteúdo |
 |---|---|
-| estágio III — restam | **26 e 51**; as takes `stage3` e `stage3-scula` (2026-12-17) cobrem 10→12→14 (boss `$28`) e 10→11→13→15→12 (Scula na 13) |
 | estágio V (48–57) | Poseidonia inteira, incluindo o boss 52 (Holothurion) e a câmara 54 (`$16`) |
 | estágio VI (58–73) | montanhas/palácio de gelo; bosses 68 (Crawler) e Grewon (30/41/71) |
 | estágio VII (74–87) | fortaleza do Phalanx; boss 86 (Flame Lord), corredores 107/108, câmara 42 (2ª forma do Phalanx) |

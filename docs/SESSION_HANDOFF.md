@@ -1488,3 +1488,27 @@ em 15700/16800/17600/18200/18560. Detalhe em `docs/TAKES.md` §16.
   15→13 433,157) batem com o grafo.
 - Plano actualizado: F4 tem agora Scula (13) logo a seguir ao `$28`; §5 passa
   a faltar só 26 e 51 do estágio III. Regressão não mexida (falha só no áudio).
+
+## Take `stage3again` do utilizador (2026-12-17): fecha o estágio III (10→12→50→16→50)
+
+Ficheiro: `build-trace/captures/stage3again/rec_20261217_223428` (13 489
+frames, só input, gframe 0; save com hp 20). Análise com `scan_take` (passo
+10), `trace_stage --from 9800 --objects` (passo 20) e `replay_capture` em
+11500/12300/12900/13100. Detalhe em `docs/TAKES.md` §17.
+
+- Rota: boot → título 80 → password 82 → mapa 94 → **10 (26 s) → 12 (24 s) →
+  50 (39 s) → 16 (7 s) → 50 (58 s) → 94 (mapa)**. Cobre a **sala 50** e a 16.
+- **`$28` também é o boss da 50**: entra no pool ~11100 (state 8 em (2111,194)),
+  estados 2/4/0xC(subs 4,6)/0x12(sub 2)/0x14(sub 4); hit 20→19 em 11520;
+  hp 19→20 em **13040** (morto); mapa em **13310** — de novo **270 frames**
+  entre refill e mapa (igual a 18370→18640 nas takes da 14 e da Scula).
+- **A porta de 12 (x≈1510,y≈77) leva a 14 na `stage3` e a 50 nesta**; a de 16
+  está no room JSON como 16→14 (72,152) e esta take faz 16→50 (75,156). A
+  14/50/51 são versões da mesma sala (o `$28` é o boss). O critério 14 vs 50
+  depende do estado do jogo — por medir. `room_area50.json` não tem transições.
+- **Correcção**: as "salas 26 e 51" que faltavam eram engano meu (vinham do
+  `room_names` antigo, ids duplicados). O estágio III é **10, 11, 12, 13, 14,
+  15, 16, 50** e está todo coberto pelas três takes de 2026-12-17. A 26
+  (38 `$9C` + 12 `$10`, nunca visitada) e a 51 (cópia da 14, nunca visitada)
+  não são rotas do estágio — não pedir takes delas. `FINISH_PLAN.md` §1.6 e §5
+  actualizados; a próxima take a pedir é a do **estágio V (48–57)**.
