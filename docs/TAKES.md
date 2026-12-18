@@ -664,3 +664,69 @@ do estágio III falta uma take do **ramo 11→13→15** e da **gruta da Scula (2
 
 Os estágios não são lineares (vários bosses e ramos por direção): a cobertura
 tem de ser contada por **ramo/aresta**, não por estágio.
+
+## 16. Take `stage3-scula` (2026-12-17): ramo 10→11→13→15→12 e a Scula na sala 13
+
+`build-trace/captures/stage3-scula/rec_20261217_214720`, **18 889 frames**
+(314,8 s), só input, gframe 0. Medida com `scan_take.py --step 10`,
+`trace_stage.py replay --from 14800 --objects` (passo 20) e `replay_capture.py`
+em 15700/16800/17600/18200/18560. O save do password tem **hp máximo 20**
+(HUD com 20 orbes).
+
+### 16.1 Rota
+
+| gframe | área | tempo | nota |
+|---|---|---|---|
+| 10–500 | 0 | 8,2 s | boot |
+| 510–840 | 80 | 5,5 s | título |
+| 850–3630 | 82 | 46,3 s | ecrã de password |
+| 3640–3660 | 0 | 0,3 s | transitório |
+| 3670–4130 | 94 | 7,7 s | mapa |
+| 4140–6020 | **10** | 31,3 s | |
+| 6030–9460 | **11** | 57,2 s | hp 20→16 (quatro acertos) |
+| 9470–12570 | **13** | 51,7 s | 1.ª passagem, pela parte de cima; hp 16→12; sai para 15 em (980,300) |
+| 12580–13030 | **15** | 7,5 s | hp 12→20 em 12830 (x≈270) |
+| 13040–13710 | **12** | 11,2 s | |
+| 13720–14110 | **15** | 6,5 s | |
+| 14120–18630 | **13** | 75,2 s | 2.ª passagem: **luta com a Scula** (≈15300–18370); sai para o mapa em 18640 |
+| 18640–18880 | 94 | 4,0 s | mapa; fim 18889 |
+
+### 16.2 Arestas novas / em falta no room JSON
+
+- **10→11 em (904,413)**: o jogador está no chão e carrega **UP**
+  (inputs 6017/6029; a área muda em 6030). `room_area10.json` **não tem esta
+  transição** — só lista 18 e 12, ambas em (1264,104).
+- 11→13 (1690,24), 13→15 (980,300), 15→12 (73,157), 12→15 (1308,396),
+  15→13 (433,157): batem com o grafo extraído.
+- **13→mapa em 18640 (1226,156)**: 270 frames depois de a hp voltar a 20
+  (18370), **sem input** — saída automática depois da Scula; não existe em
+  `room_area13.json` (só tem (15, 984, 296)).
+
+### 16.3 A luta da Scula é na sala 13 (não na 26)
+
+Pool durante a luta (slots 8/9/10):
+
+| espécie | observação |
+|---|---|
+| `$7B` | 1 objeto, slot 8, começa em (1504,152); move-se entre x 1144–1520, y≈154–155; estados observados 0x1E, 0x1A, 0xE, 0x14, 0x4, 0x8, 0x12, 0x16, 0x18, 0x0, 0xC, 0x6. Depois da morte (18370) fica em state 0 sub 2. |
+| `$7C` | 1 objeto, slot 9, sempre na mesma posição que o `$7B`; **state 0 em todos os samples**. |
+| `$7F` | 1–2 objetos (state 6/8/C); desaparece em ~16900. |
+| `$91` | fixo em (1225,106), state 2, durante toda a visita (por identificar). |
+
+- Janela da luta ≈ **15300 → 18370** (~51 s): hits em 15580 (20→18), 17360
+  (18→16), 17520 (16→14), 17930 (14→12); em **18370** hp 12→20 (boss morto);
+  em **18640** área 94 (mapa).
+- Capturas: 15700 (o boss grande à direita, na gruta), 16800 (forma clara
+  enrolada + orbe branco + bola vermelha espinhosa), 18200 (forma alaranjada
+  à esquerda com braço/garra esticado para o chão), 18560 (sala vazia).
+- **O record ROM do `$7B` está na sala 13 em (1472,152)** (e na sala 74, no
+  mesmo sítio). O `$7C` **não tem record ROM em nenhuma sala**: só existe na
+  sala 26 porque a `boss_table` o injetou lá (e o `$7B` na 26 em (1320,154)).
+  **A arena 26 da Scula é engano**; a luta real é a da 13, e o `$7C` deve ser
+  criado pelo `$7B` (o pool mostra os dois vivos ao mesmo tempo, juntos).
+
+### 16.4 O que falta do estágio III
+
+As takes de 2026-12-17 (`stage3` e `stage3-scula`) mais a antiga
+(`rec_stage3_trace`) cobrem 10, 11, 12, 13, 14, 15, 16 e 50. Faltam **26 e 51**
+(a 51 é a outra geometria da floresta, com `$28` e `$70` como a 14).

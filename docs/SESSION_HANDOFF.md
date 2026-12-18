@@ -1463,3 +1463,28 @@ Plano actualizado (`docs/FINISH_PLAN.md`): F4 ganha o ticket `$28` (primeiro,
 já há take); §5 passa a pedir só o ramo 11→13→15 e a 26; nota de que os
 estágios são grafos (cobertura por ramo, não por estágio). Regressão
 inalterada (falha só no áudio, 8 faixas).
+
+## Take `stage3-scula` do utilizador (2026-12-17): ramo 11/13/15 e a Scula na sala 13
+
+Ficheiro: `build-trace/captures/stage3-scula/rec_20261217_214720` (18 889
+frames, só input, gframe 0; save com hp máximo 20). Análise com `scan_take`
+(passo 10), `trace_stage --from 14800 --objects` (passo 20) e `replay_capture`
+em 15700/16800/17600/18200/18560. Detalhe em `docs/TAKES.md` §16.
+
+- Rota: boot → título 80 → password 82 → mapa 94 → **10 → 11 → 13 → 15 → 12
+  → 15 → 13 → 94 (mapa)**. Cobre as áreas 11/13/15 que faltavam; a segunda
+  visita à 13 (14120–18630) é a **luta da Scula** (≈15300–18370).
+- **A Scula é na sala 13, não na 26**: record ROM `$7B` em (1472,152) na 13
+  (e na 74). `$7C` não tem record ROM; só existe na 26 pela `boss_table`
+  (junto com `$7B` injetado). Pool da luta: slot 8 `$7B` (states 0x1E, 0x1A,
+  0xE, 0x14, 0x4, 0x8, 0x12, 0x16, 0x18, 0x0, 0xC, 0x6), slot 9 `$7C` (state 0
+  sempre, mesma posição), slot 10 `$7F` (1–2, some ~16900), `$91` fixo em
+  (1225,106) state 2. Hits: 20→18 (15580), 18→16 (17360), 16→14 (17520),
+  14→12 (17930); **18370 hp 12→20** (morte); **18640 mapa**, 270 frames depois,
+  sem input. `$7B` fica state 0 sub 2 depois.
+- **Arestas em falta no room JSON**: 10→11 em (904,413) por **UP**
+  (6017/6029); e 13→mapa em (1226,156) depois da Scula (saída automática).
+  As restantes (11→13 1690,24; 13→15 980,300; 15→12 73,157; 12→15 1308,396;
+  15→13 433,157) batem com o grafo.
+- Plano actualizado: F4 tem agora Scula (13) logo a seguir ao `$28`; §5 passa
+  a faltar só 26 e 51 do estágio III. Regressão não mexida (falha só no áudio).

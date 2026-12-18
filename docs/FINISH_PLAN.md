@@ -56,7 +56,7 @@ Nove espécies já portadas continuam tipadas `unknown` no extractor (`$05`,
 `$1D`, `$61`, `$63`, `$68`, `$69`, `$6B`, `$6C`, `$73`). O contador oficial
 (552) inclui-as; reclassificá-las é trabalho de F0/F1, não de gameplay.
 
-As salas com mais placeholders: 26 (Scula, 42), 30 (25), 29 (24), 25 (21),
+As salas com mais placeholders: 26 (42), 30 (25), 29 (24), 25 (21),
 19 (21), 18 (18), 14 (18), 51 (17), 39 (17), 23 (16), 9 (14), 10 (12),
 40 (11), 11 (11), 50 (10), 41 (9), 80 (8), 37 (8), 42 (7).
 
@@ -72,9 +72,13 @@ As salas com mais placeholders: 26 (Scula, 42), 30 (25), 29 (24), 25 (21),
   flags não se distinguem. **Phalanx** (`$86`/`$8D`, áreas 42/75): AI manual
   aproximada; o enxame `$88` não está portado.
 - **AI genérica "voa e dispara"** (o ramo `else` de `OBJECT_BOSS`):
-  Scula `$7B/$7C` (26), Holothurion `$6F` (52), Ovnunu `$16` (54), Crawler
+  Holothurion `$6F` (52), Ovnunu `$16` (54), Crawler
   `$82` (68), Flame Lord `$58` (86, a confirmar — ver `$28`), Dark Demon `$BC` (90). Têm HP e dano da
   tabela, mas o combate é inventado.
+- **Scula** (`$7B` + `$7C` + `$7F`): a take `stage3-scula` (2026-12-17) mostra a
+  luta na **sala 13**, ao fundo à direita (record ROM do `$7B` em (1472,152)).
+  O `$7C` não tem record ROM (só existe na 26 pela `boss_table`): **a arena 26
+  da Scula é engano**; o `$7B` também tem record na sala 74. Sem handler.
 - **`$28` (áreas 14/50/51/68)**: o boss da floresta em chamas (a take
   `stage3` de 2026-12-17 mostra a luta inteira: `$28` + 14 `$2A` + `$4B`,
   ~86 s, e a saída para o mapa). Está `unknown` no port; **a luta não usa o
@@ -109,11 +113,12 @@ As salas com mais placeholders: 26 (Scula, 42), 30 (25), 29 (24), 25 (21),
   V–VIII **nunca foram pisadas por uma take**. Não se sabe se estão completas.
 - 48 salas sem BG2 tilemap.
 - As takes existentes cobrem bem I–IV e partes de V. Estágio III: a take
-  antiga cobre 10→12→14→50→16→50 e a `stage3` (2026-12-17) cobre 10→12→14
-  com a luta do `$28` e a saída para o mapa; faltam o ramo **11→13→15** e a
-  **gruta da Scula (26)**. Não há takes de 28–35, 43–45, 53, 56–90, nem dos
-  endings normal/good/true. **Os estágios não são lineares**: são grafos com
-  ramos e bosses múltiplos — a cobertura conta-se por ramo/aresta.
+  antiga cobre 10→12→14→50→16→50; a `stage3` (2026-12-17) cobre 10→12→14
+  com a luta do `$28` e a saída para o mapa; e a `stage3-scula` (2026-12-17)
+  cobre 10→11→13→15→12 com a **luta da Scula na sala 13** e a saída para o
+  mapa. Faltam as salas **26 e 51**. Não há takes de 28–35, 43–45, 53, 56–90,
+  nem dos endings normal/good/true. **Os estágios não são lineares**: são
+  grafos com ramos e bosses múltiplos — a cobertura conta-se por ramo/aresta.
 
 ---
 
@@ -229,10 +234,10 @@ medida falta).
 ### F4 — Bosses a sério (10–14 sessões)
 
 Ordem: **`$28` (14/50/51/68 — primeiro, a take `stage3` já tem a luta)** →
-Scula (26) → Holothurion (52) → Ovnunu `$16` (54) → Crawler (68) → Flame Lord
-`$58` (86; confirmar se é boss ou engano — ver `$28`) → Dark Demon (90) →
-Phalanx `$86/$8D` + `$88` → variantes do Hippogriff (flags 2/4) → Arma 16–22 +
-chooser → Grewon `$13`.
+**Scula `$7B/$7C` (13 — a take `stage3-scula` já tem a luta)** → Holothurion
+(52) → Ovnunu `$16` (54) → Crawler (68) → Flame Lord `$58` (86; confirmar se é
+boss ou engano — ver `$28`) → Dark Demon (90) → Phalanx `$86/$8D` + `$88` →
+variantes do Hippogriff (flags 2/4) → Arma 16–22 + chooser → Grewon `$13`.
 
 Cada um: take/save do combate → `measure_*.py`/trace → handler + arte →
 `check_<boss>.py` (fases, dano por forma, morte, gate/ending, lock). Sem take
@@ -289,12 +294,11 @@ pela ordem do plano:
 
 | take | conteúdo |
 |---|---|
-| estágio III — outro ramo | **11→13→15** e a **gruta da Scula (26)**; o ramo 10→12→14 (e a saída para o mapa) já tem a take `stage3` de 2026-12-17 |
+| estágio III — restam | **26 e 51**; as takes `stage3` e `stage3-scula` (2026-12-17) cobrem 10→12→14 (boss `$28`) e 10→11→13→15→12 (Scula na 13) |
 | estágio V (48–57) | Poseidonia inteira, incluindo o boss 52 (Holothurion) e a câmara 54 (`$16`) |
 | estágio VI (58–73) | montanhas/palácio de gelo; bosses 68 (Crawler) e Grewon (30/41/71) |
 | estágio VII (74–87) | fortaleza do Phalanx; boss 86 (Flame Lord), corredores 107/108, câmara 42 (2ª forma do Phalanx) |
 | estágio VIII (88–90) | esconderijo, boss 90 (Dark Demon) |
-| Scula (26) | a luta das duas metades `$7B/$7C`, ~20–30 s de cada ataque |
 | endings | normal, good e true (um save/take por variant, até aos créditos) |
 | créditos | a sequência final a seguir a um ending |
 
