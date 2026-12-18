@@ -1571,4 +1571,4 @@ O port precisa da flag no save + destino condicional das portas. Registado em
   em 107, `$66` em 80, `$61` em 31) é "stray" reportado, não issue.
 - Contagens: handlers 29/80; unknown 555 → 421 (53 espécies); G3 "0 já
   portadas em unknown". Verificado `check_objects`, `check_bosses`,
-  `check_boss_hp --no-runtime`, `audit_campaign`; falta a regressão completa.
+  `check_boss_hp --no-runtime`, `audit_campaign`; regressão completa PASS.
