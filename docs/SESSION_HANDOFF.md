@@ -1572,3 +1572,19 @@ O port precisa da flag no save + destino condicional das portas. Registado em
 - Contagens: handlers 29/80; unknown 555 → 421 (53 espécies); G3 "0 já
   portadas em unknown". Verificado `check_objects`, `check_bosses`,
   `check_boss_hp --no-runtime`, `audit_campaign`; regressão completa PASS.
+
+## F1 — `$7D` (zombie das catacumbas): análise inicial (2026-12-18)
+
+- Começo do port da 1.ª das 4 espécies do estágio II. `$7D` é o ghoul/zumbi
+  corcundo das áreas 6/7 (flags `$80`) e 41 (flags `$FF`, HP 6, variante
+  `$03==$7F` que faz spawn). Decode completo do init `83:E380`, update
+  `83:E43A`, tabela de estados `83:E42E` (0/2/4/6/8/10) e handlers em
+  `docs/ZOMBIE_7D.md`; tabelas de dados em **banco `$81`** (`$EA27..`).
+- Trace `level2_again --shift -1` (guardado em `/tmp/lvl2_obj.csv`): em estado
+  0 anda devagar para a esquerda (~0.09 px/frame); quando o jogador chega faz
+  `0→2→6→8→0` e vira (`$09 ^= 3`); o ataque (estado 4, spawn `$7E`, `$3D=13`)
+  não apareceu em amostras de passo 20 — falta take onde o zumbi encoste.
+- Continuação: decodificar `$809B53`, `$8287E9`, `$809E63`, `$808C77/$808CBF`,
+  `$80BD51/$80BD57`; implementar variante A em `dcpy/object.py`
+  (`_spawn_zombie`); cozer a sheet de `level2_again` g7560–g8300
+  (`replay_capture.py`); checker `tools/check_zombie.py`.
