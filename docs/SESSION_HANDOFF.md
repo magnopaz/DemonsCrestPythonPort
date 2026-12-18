@@ -1555,3 +1555,20 @@ O port precisa da flag no save + destino condicional das portas. Registado em
 - **A seguir:** F1 — estágio II: `$7D`, `$65`, `$79`, `$74`; reclassificar as 9
   espécies já portadas em `SPECIES_KIND_MAP` + dispatch por espécie no
   `objects_init`.
+
+## F1 (início) — reclassificação das 9 espécies (2026-12-18)
+
+- `tools/dc_extract/extract.py` `SPECIES_KIND_MAP`: `$05 $1D $61 $63 $68 $69
+  $6B $6C $73` → `"enemy"`. Não usar `"boss"` para `$68`/`$69..$6C`: o
+  `check_boss_hp` passa a esperar OBJECT_BOSS no trace (os registos entram no
+  pool por `_spawn_belth_piece`/`_spawn_unknown`). O `$96`/`$86` de 52/54 e 84
+  ficam como estavam.
+- `dcpy/object.py` `objects_init`: dispatch por espécie **antes** do tipo
+  (Belth/osga/mimic/light/ghost+bat/pit trio); `_belth_anchors` deixa de
+  filtrar por tipo `unknown`. Os assets gerados foram retipados in-place
+  (equivalente ao re-extract, que usa o mesmo `SPECIES_KIND_MAP`).
+- `tools/audit_campaign.py`: qualquer registo fora do mundo (3 do ROM: `$B1`
+  em 107, `$66` em 80, `$61` em 31) é "stray" reportado, não issue.
+- Contagens: handlers 29/80; unknown 555 → 421 (53 espécies); G3 "0 já
+  portadas em unknown". Verificado `check_objects`, `check_bosses`,
+  `check_boss_hp --no-runtime`, `audit_campaign`; falta a regressão completa.

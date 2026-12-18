@@ -1,6 +1,6 @@
 # Placar do 1.0 — medido por `tools/finish_status.py`
 
-*Snapshot de 2026-12-17. Os portões são os de `docs/FINISH_PLAN.md` §3; re-correr `python3 tools/finish_status.py` depois de cada sessão.*
+*Snapshot de 2026-12-18. Os portões são os de `docs/FINISH_PLAN.md` §3; re-correr `python3 tools/finish_status.py` depois de cada sessão.*
 
 ## Portões
 
@@ -8,7 +8,7 @@
 |---|---|---|
 | G1 regressão verde | PENDENTE | áudio: 9/17 faixas com WAV, 22 mappings pending |
 | G2 mundo | PENDENTE | 113 salas: 69 playable, 44 partial; 45 com problemas; 48 sem BG2; 43 com colisão <8%; 3 objectos fora do mundo |
-| G3 sem placeholders | PENDENTE | 555/862 registos unknown; 62 espécies com unknown (53 sem handler, 9 já portadas mas ainda em unknown); 27/82 espécies tipadas |
+| G3 sem placeholders | PENDENTE | 421/862 registos unknown; 53 espécies com unknown (53 sem handler, 0 já portadas mas ainda em unknown); 36/82 espécies tipadas |
 | G4 bosses fiéis | 3/19 ok | 8 parciais, 5 AI genérica, 2 sem handler, 1 placeholder |
 | G5 áudio do ROM | 9/17 WAV | faltam 8: music_title, music_dark_forest_cave, music_poseidonia_depths, music_mountains, music_mountains_valley, music_phalanx, music_demon_hideout, music_ending |
 | G6 história e menus | 1/9 | ver a lista abaixo |

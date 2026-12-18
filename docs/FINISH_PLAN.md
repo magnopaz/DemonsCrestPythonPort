@@ -203,9 +203,18 @@ espécies passa para o início de F1 (mexe no extractor e no dispatch do
 
 É o estágio com takes completas e bosses já portados. Só faltam **4 espécies
 / 22 registos**: `$7D` (áreas 6/7, 8 registos), `$65` (9, 8), `$79` (9, 5),
-`$74` (9, 1). Inclui reclassificar as 9 espécies já portadas em
-`SPECIES_KIND_MAP` e no dispatch do `objects_init` (por espécie antes do tipo)
-para o report/placar dizerem 29/80 e os `unknown` baixarem de 555 para ~420.
+`$74` (9, 1).
+
+**Feito (2026-12-18):** reclassificação das 9 espécies já portadas em
+`SPECIES_KIND_MAP` (`$05 $1D $61 $63 $68 $69 $6B $6C $73`, todas `enemy` — não
+`boss`, senão `check_boss_hp` esperava um `OBJECT_BOSS` no trace) e dispatch
+por espécie antes do tipo em `objects_init`; `$68` ficou fora de tipo `boss`
+e a sonda do placeholder de 84 (`$86` boss_table) foi revertida a `unknown`;
+o afloramento fora-do-mundo `$61` da 31 passou a ser reportado como
+"stray" pelo `audit_campaign.py` (qualquer registo ROM fora do mundo é
+inerte, seja qual for a espécie). `check_objects` 29/80 handlers, `unknown`
+555 → 421, 53 espécies com placeholder; `finish_status.py` regenerado.
+Falta: as 4 espécies acima, arte, lock, `check_stage.py`.
 
 - Portar as 4 espécies com arte cozida das takes existentes (boneyard, dark
   catacombs) e um checker por espécie.

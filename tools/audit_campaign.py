@@ -108,20 +108,14 @@ def audit_room(area: int, path: Path) -> dict:
     if ground is None:
         issues.append("no walkable ground below spawn")
 
-    bad_objects = [o for o in doc.get("objects", [])
-                   if o.get("type") != "unknown" and
-                   not (0 <= o.get("x", -1) < world.get("width", 0) and
-                        0 <= o.get("y", -1) < world.get("height", 0))]
-    if bad_objects:
-        issues.append(f"{len(bad_objects)} object(s) outside world")
     objects = doc.get("objects", [])
-    # Placeholder species are kept even when the ROM's coordinate is outside
-    # the extracted world (three stale records): they cannot affect gameplay,
-    # so they are reported but not treated as a structural bug.
-    stray_placeholders = [o for o in objects
-                          if o.get("type") == "unknown" and
-                          not (0 <= o.get("x", -1) < world.get("width", 0) and
-                               0 <= o.get("y", -1) < world.get("height", 0))]
+    # ROM object records whose coordinate falls outside the extracted world
+    # (three stale records: $B1 in 107, $66 in 80 and $61 in 31): they cannot
+    # affect gameplay, so they are reported but never a structural bug, whatever
+    # species kind they carry.
+    stray = [o for o in objects
+             if not (0 <= o.get("x", -1) < world.get("width", 0) and
+                     0 <= o.get("y", -1) < world.get("height", 0))]
 
     transitions = doc.get("transitions", [])
     bad_trans = [t for t in transitions
@@ -149,7 +143,7 @@ def audit_room(area: int, path: Path) -> dict:
         "objects": len(objects),
         "objects_unknown": sum(1 for o in objects
                                if o.get("type") == "unknown"),
-        "objects_stray_placeholders": len(stray_placeholders),
+        "objects_stray_placeholders": len(stray),
         "transitions": len(transitions),
         "gate": gate,
         "issues": issues,

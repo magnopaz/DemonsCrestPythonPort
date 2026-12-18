@@ -1414,6 +1414,31 @@ def objects_init(pool: ObjectPool, level) -> None:
         eprint(f"objects: init with {len(level.objects)} level objects",
               flush=True)
     for src in level.objects:
+        # Ported species whose runtime routine owns the slot.  The extractor
+        # types them by their retail kind ("enemy" since the 2026-12-17
+        # reclassification), so they dispatch by species before the type
+        # table: Belth's anchors ($68), the ogre ($63), the mimic ($61), the
+        # dark-room light/ghost/bat ($05/$1D/$73) and the pit trio
+        # ($69/$6B/$6C) all have their own spawn function.
+        if src.species == BELTH_SPECIES:
+            _spawn_belth_piece(pool, src)
+            continue
+        if src.species == OGRE_SPECIES:
+            _spawn_ogre(pool, src)
+            continue
+        if src.species == MIMIC_SPECIES:
+            _spawn_enemy(pool, src)
+            continue
+        if src.species == LIGHT_SPECIES:
+            _spawn_light(pool, src)
+            continue
+        if src.species in (GHOST_SPECIES, BAT_SPECIES):
+            _spawn_dark_enemy(pool, src)
+            continue
+        if src.species in (PIT_CORE_SPECIES, PIT_BODY_SPECIES,
+                           PIT_EYE_SPECIES):
+            _spawn_unknown(pool, src)
+            continue
         if src.type == LEVEL_OBJECT_URN:
             _spawn_urn(pool, src)
         elif src.type == LEVEL_OBJECT_ENEMY:
@@ -1432,30 +1457,6 @@ def objects_init(pool: ObjectPool, level) -> None:
             _spawn_npc(pool, src)
         elif src.type == LEVEL_OBJECT_TALISMAN:
             _spawn_talisman(pool, src)
-        elif src.type == LEVEL_OBJECT_UNKNOWN and \
-                src.species == BELTH_SPECIES:
-            _spawn_belth_piece(pool, src)
-        elif src.type == LEVEL_OBJECT_UNKNOWN and \
-                src.species == OGRE_SPECIES:
-            _spawn_ogre(pool, src)
-        elif src.type == LEVEL_OBJECT_UNKNOWN and \
-                src.species == MIMIC_SPECIES:
-            # The extractor still types $61 unknown; the mimic is a real
-            # enemy (player-shaped art) and must enter the pool for its
-            # proximity trigger to run.
-            _spawn_enemy(pool, src)
-        elif src.type == LEVEL_OBJECT_UNKNOWN and \
-                src.species == LIGHT_SPECIES:
-            # $05 is the dark room's flame/light source; see docs/DARK_ROOM.md.
-            _spawn_light(pool, src)
-        elif src.type == LEVEL_OBJECT_UNKNOWN and \
-                src.species in (GHOST_SPECIES, BAT_SPECIES):
-            # Area 7's $1D ghost / $73 bat state machines (docs/DARK_ROOM.md).
-            _spawn_dark_enemy(pool, src)
-        elif src.type == LEVEL_OBJECT_UNKNOWN and \
-                src.species in (PIT_CORE_SPECIES, PIT_BODY_SPECIES,
-                                PIT_EYE_SPECIES):
-            _spawn_unknown(pool, src)
     if env_flag("DC_DEBUG_OBJ"):
         n = 0
         for i, o in enumerate(pool.slots):
@@ -3068,9 +3069,7 @@ def _update_def_enemy(pool: ObjectPool, o: Object, level, player,
 
 
 def _belth_anchors(level):
-    return [rec for rec in level.objects
-            if rec.species == BELTH_SPECIES
-            and rec.type == LEVEL_OBJECT_UNKNOWN]
+    return [rec for rec in level.objects if rec.species == BELTH_SPECIES]
 
 
 def _belth_next_rng(pool: ObjectPool) -> int:

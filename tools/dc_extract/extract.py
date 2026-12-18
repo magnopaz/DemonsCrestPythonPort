@@ -832,6 +832,21 @@ SPECIES_KIND_MAP = {
     # for it, with flags 0 or 0x80: it is a script-owned controller, not a
     # visible object.  Typed inert so no placeholder box is invented for it.
     0x9B: "inert",
+    # Ported species that were still typed "unknown" while their runtime
+    # handlers special-cased them by species (the 2026-12-17 reclassification;
+    # dcpy/object.py objects_init dispatches these species before the type).
+    # They are dynamic objects, so "enemy" is the retail-level kind: the pool
+    # spawn routine owns the slot, the static renderer never draws them.
+    0x05: "enemy",   # dark-room flame light (docs/DARK_ROOM.md)
+    0x1D: "enemy",   # dark-room ghost
+    0x61: "enemy",   # the mimic (docs/MIMIC_61.md)
+    0x63: "enemy",   # the ogre (docs/OGRE_63.md)
+    0x68: "enemy",   # Belth's 30 anchor records (docs/BELTH_68.md); not "boss":
+                     # check_boss_hp would expect an OBJECT_BOSS trace row
+    0x69: "enemy",   # the pit trio (core/body/eyes), pooled by _spawn_unknown
+    0x6B: "enemy",
+    0x6C: "enemy",
+    0x73: "enemy",   # the bat
 }
 
 
