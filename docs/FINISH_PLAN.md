@@ -191,11 +191,21 @@ hooks de desenvolvimento. Conteúdo expandido fica para depois.
 **Aceitação:** regressão verde; `finish_status.py` corre e mostra o estado
 real; contador de slots 552 → ~418 depois da reclassificação.
 
+**Estado (2026-12-17):** feito — `finish_status.py` + `docs/FINISH_STATUS.md`;
+`check_audio_assets.py` com PENDING/`--strict` (regressão PASS, 448 s, com 22
+mappings PENDING; playback passa a escolher a área mapeada e corre 12 000
+frames sob `DC_NO_RENDER`); README, `PROJECT_STATE.md` e `AUDIO_PLAN.md`
+arrumados. A reclassificação das 9
+espécies passa para o início de F1 (mexe no extractor e no dispatch do
+`objects_init`, não é só placar).
+
 ### F1 — Estágio II a 100% (5–7 sessões) — a prova do método
 
 É o estágio com takes completas e bosses já portados. Só faltam **4 espécies
 / 22 registos**: `$7D` (áreas 6/7, 8 registos), `$65` (9, 8), `$79` (9, 5),
-`$74` (9, 1).
+`$74` (9, 1). Inclui reclassificar as 9 espécies já portadas em
+`SPECIES_KIND_MAP` e no dispatch do `objects_init` (por espécie antes do tipo)
+para o report/placar dizerem 29/80 e os `unknown` baixarem de 555 para ~420.
 
 - Portar as 4 espécies com arte cozida das takes existentes (boneyard, dark
   catacombs) e um checker por espécie.

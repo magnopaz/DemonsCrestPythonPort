@@ -16,10 +16,17 @@ Three independent claims, all machine-checked (no ear test):
                 DC_NO_AUDIO=1 produces byte-identical trace CSVs, so the audio
                 path cannot perturb the simulation.
 
+4. mapping   — every room resolves to a track, and every manifest track is
+                played somewhere.  A room whose track has no WAV yet is a
+                **PENDING** entry: listed, counted, and not a failure unless
+                `--strict` is given (release gate).  A bad mapping (area out
+                of range, bad track id, orphan asset) is always a failure.
+
 Exit codes: 0 pass, 1 failure, 77 skip (no assets / no binary / no xvfb).
 
 Usage:
   python3 tools/check_audio_assets.py
+  python3 tools/check_audio_assets.py --strict   # release: no PENDING either
   python3 tools/check_audio_assets.py --binary tools/demonscrest-py --assets assets/generated
 """
 
@@ -57,6 +64,8 @@ def parse_args() -> argparse.Namespace:
                          "binary (Windows has no tools/demonscrest-py wrapper)")
     ap.add_argument("--skip-playback", action="store_true",
                     help="asset checks only (no window, no audio device)")
+    ap.add_argument("--strict", action="store_true",
+                    help="release gate: a mapped track with no WAV is a failure")
     return ap.parse_args()
 
 
@@ -187,6 +196,25 @@ def run_headless(binary: Path, assets: Path, env_extra: dict, frames: int,
                           cwd=str(ROOT))
 
 
+def playback_env(track: dict) -> dict:
+    """The DC_* variables that make the port play ``track``.
+
+    A state track (title/ending) boots that state.  A room track boots the
+    first room the game's AREA_MUSIC table maps to it -- the manifest's
+    `area` is the capture's provenance and can differ (music_boss_common was
+    captured in the fortress front hall but the table plays it in the Phalanx
+    chamber).
+    """
+    from dcpy import consts as C
+    if track.get("state"):
+        return {"DC_STATE": track["state"]}
+    name = track["name"]
+    index = C.MUSIC_TRACK_NAMES.index(name) if name in C.MUSIC_TRACK_NAMES else -1
+    areas = sorted(a for a, t in C.AREA_MUSIC.items() if t == index)
+    area = areas[0] if areas else track["area"]
+    return {"DC_AREA": str(area)}
+
+
 def check_playback(binary: Path, assets: Path, track: dict,
                    python: Path | None = None) -> None:
     if python is None and not binary.is_file():
@@ -198,11 +226,14 @@ def check_playback(binary: Path, assets: Path, track: dict,
         alsa.write_text(ALSA_NULL)
         env = {"ALSA_CONFIG_PATH": str(alsa), "DC_AUDIO_FORCE": "1",
                "DC_AUDIO_DEBUG": "1", "DC_AUDIO_PROBE": "1"}
-        if track.get("state"):
-            env["DC_STATE"] = track["state"]
-        else:
-            env["DC_AREA"] = str(track["area"])
-        res = run_headless(binary, assets, env, frames=900, python=python)
+        env.update(playback_env(track))
+        # Under the regression DC_NO_RENDER is set and 900 frames finish in
+        # ~0.1 s of real time, so the null ALSA device's clock only reaches
+        # 0.04-0.15 s (the overworld stays at 0.000 for thousands of frames).
+        # Give the stream 12 000 frames to advance there -- still fast without
+        # rendering; a stream that is not playing stays at 0.000 anyway.
+        frames = 12000 if os.environ.get("DC_NO_RENDER") else 900
+        res = run_headless(binary, assets, env, frames=frames, python=python)
         out = res.stdout + res.stderr
         loaded = [ln for ln in out.splitlines()
                   if f"{stem}.wav" in ln and "ROM" in ln]
@@ -224,8 +255,12 @@ def check_playback(binary: Path, assets: Path, track: dict,
         # The first probe, not the last: the room may run into a door or a boss
         # within the run and legitimately switch to another track.
         first = rom_probes[0]
+        # The null ALSA device is consumed as fast as the audio thread gets
+        # scheduled, so the clock advance is load-dependent (tens of seconds
+        # with rendering, ~0.16 s under DC_NO_RENDER).  A stream that is not
+        # really playing stays at 0.000.
         best = max(rom_probes, key=lambda p: float(p["time"]))
-        if float(best["time"]) < 0.2:
+        if float(best["time"]) <= 0.0:
             print(f"FAIL playback[{stem}]: stream clock did not advance ({best})",
                   file=sys.stderr)
             raise SystemExit(1)
@@ -258,17 +293,22 @@ def check_determinism(binary: Path, assets: Path, track: dict,
               f"({len(a.read_bytes())} bytes)")
 
 
-def check_mapping(assets: Path, tracks: list[dict]) -> None:
+def check_mapping(assets: Path, tracks: list[dict], strict: bool = False) -> list[str]:
     """Every room must resolve to a track, and every track must have an asset.
 
     The room -> track table is data, so a bad edit (an area beyond the room set,
     a track with no captured file) would otherwise only show up as silence in
     one room of a playthrough.
+
+    A mapped room whose WAV has not been captured yet is *pending* work, not a
+    broken asset: it is listed and counted, and only fails with ``strict``
+    (the release gate).  Structural mapping errors always fail.
     """
     sys.path.insert(0, str(ROOT))
     from dcpy import consts as C  # noqa: E402  (no raylib in this module)
 
     errors: list[str] = []
+    pending: list[str] = []
     if len(C.MUSIC_TRACK_NAMES) != C.MUSIC_TRACK_COUNT:
         errors.append(f"{len(C.MUSIC_TRACK_NAMES)} track names for "
                       f"{C.MUSIC_TRACK_COUNT} tracks")
@@ -281,15 +321,15 @@ def check_mapping(assets: Path, tracks: list[dict]) -> None:
             continue
         stem = C.MUSIC_TRACK_NAMES[track]
         if stem not in have:
-            errors.append(f"area {area} wants {stem}.wav, which is not in the "
-                          "manifest (room would fall back to the synth loop)")
+            pending.append(f"area {area} wants {stem}.wav, which is not in the "
+                           "manifest (room would fall back to the synth loop)")
     for level, track in sorted(C.AREA_LEVEL_MUSIC.items()):
         if not 0 < track < C.MUSIC_TRACK_COUNT:
             errors.append(f"AREA_LEVEL_MUSIC[{level!r}] = {track} is not a track")
             continue
         stem = C.MUSIC_TRACK_NAMES[track]
         if stem not in have:
-            errors.append(f"level {level} fallback wants {stem}.wav, missing")
+            pending.append(f"level {level} fallback wants {stem}.wav, missing")
     missing = sorted(have - {C.MUSIC_TRACK_NAMES[t]
                              for t in range(1, C.MUSIC_TRACK_COUNT)})
     for stem in missing:
@@ -298,8 +338,15 @@ def check_mapping(assets: Path, tracks: list[dict]) -> None:
         for e in errors:
             print(f"FAIL mapping: {e}", file=sys.stderr)
         raise SystemExit(1)
+    for e in pending:
+        print(f"PENDING mapping: {e}", file=sys.stderr)
+    if strict and pending:
+        print(f"FAIL strict: {len(pending)} pending mapping(s); every mapped "
+              "track must have a WAV for a release", file=sys.stderr)
+        raise SystemExit(1)
     print(f"  {len(C.AREA_MUSIC)} mapped rooms + {len(C.AREA_LEVEL_MUSIC)} level "
-          f"fallbacks resolve to tracks with assets")
+          f"fallbacks; {len(pending)} pending mapping(s)")
+    return pending
 
 
 def main() -> int:
@@ -309,15 +356,19 @@ def main() -> int:
     if not tracks:
         print(f"SKIP: no audio manifest under {args.assets}/audio")
         return 77
-    check_mapping(args.assets, tracks)
+    pending = check_mapping(args.assets, tracks, strict=args.strict)
     if args.skip_playback:
+        print("check_audio_assets: PASS" + (
+            f" ({len(pending)} pending)" if pending else ""))
         return 0
     for track in tracks:
         check_playback(args.binary, args.assets, track, args.python)
     # The audio on/off trace comparison only needs one room: it proves the
     # audio path cannot perturb the simulation.
     check_determinism(args.binary, args.assets, tracks[0], args.python)
-    print("check_audio_assets: PASS")
+    print("check_audio_assets: PASS" + (
+        f" ({len(pending)} pending mappings still using the synth fallback)"
+        if pending else ""))
     return 0
 
 

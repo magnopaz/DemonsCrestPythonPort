@@ -118,10 +118,19 @@ assets, i.e. skip):
    length in range, seam ratio ≤ 4×;
 2. **playback** — a headless run at the track's area logs
    `music_boss.wav ... (ROM)` and a probe line with `rom=1`, `playing=1`, and a
-   stream clock that advanced;
+   stream clock that advanced.  The area is the first `AREA_MUSIC` entry that
+   maps to the track (the manifest `area` is the capture's provenance and can
+   differ, e.g. `music_boss_common` was captured in the fortress front hall
+   but the table maps it to the Phalanx chamber); state tracks boot `DC_STATE`;
 3. **determinism** — the same 600-frame demo with audio forced on and with
    `DC_NO_AUDIO=1` produces **byte-identical** trace CSVs, so audio cannot
    perturb the simulation.
+
+A fourth check (`mapping`) lists every room whose mapped track has no WAV yet
+as **PENDING** (not a failure); `--strict` is the release gate and turns any
+PENDING into a failure.  This keeps the daily regression green while the 8
+missing tracks are visible instead of hiding new failures behind a permanent
+`FAIL`.
 
 ### Reproducing it
 

@@ -18,6 +18,12 @@ dialogue font, audio, rendering and the full game-state machine
 (title / playing / pause / subscreen / overworld / shop / password / options /
 clear / game over / ending / dialogue).
 
+What is **not** finished is campaign content: 53 species still draw the
+placeholder, 8 boss fights are partial/approximate/generic, 8 of 17 music
+tracks are not captured, and the intro/credits/three endings are not staged.
+`docs/FINISH_PLAN.md` is the plan to close that (gates G1–G7, phases F0–F7);
+`tools/finish_status.py` prints the current scoreboard.
+
 Verified against the C build (see `docs/PARITY.md` for the commands):
 
 | Check | Result |
@@ -27,7 +33,7 @@ Verified against the C build (see `docs/PARITY.md` for the commands):
 | Area 1 frame 200, render target vs C window shot | mean diff 0.029, 0.17 % pixels |
 | Area 1 frame 60 (entry banner visible) | mean diff 0.42, 1.55 % pixels |
 | Areas 0, 2, 3, 10, 61 at frame 120 | mean diff 0.03-0.21, <=0.36 % pixels |
-| Full suite (`tools/run_regression.py`, default binary = this port) | PASS |
+| Full suite (`tools/run_regression.py`, default binary = this port) | PASS (audio: 8 tracks still PENDING, see `check_audio_assets.py --strict`) |
 
 > One intentional divergence: the ROM spawns the player fireball at
 > `player.x ± 18, player.y − 8` (measured 2026-12-05, `docs/FIREBALL.md`),
@@ -153,14 +159,17 @@ python3 tools/check_hippogriff.py      # whole suite: tools/run_regression.py
 - Antialiased UI text can differ by a pixel of coverage from the C build's
   raylib version (`DrawRectangleLines` geometry was matched explicitly).
 - The full campaign (every room, shop stock, all four endings) is translated
-  but only area 1's content is gated by the C suite so far.
-- Audio: the whole soundtrack is the ROM's own audio (17 looping WAVs selected
-  from a measured room table, see `docs/AUDIO_PLAN.md`), and the jump, fireball and
-  item-pickup effects are captured from the console — the other effects are
-  still the procedural stand-ins. No sample-exact A/B has been run against the
-  C binary's device output.
+  but not every room's content is gated yet; `tools/finish_status.py` and
+  `docs/FINISH_PLAN.md` track what is left.
+- Audio: 9 of the 17 soundtrack tracks are the ROM's own audio (WAVs selected
+  from a measured room table, see `docs/AUDIO_PLAN.md`); 8 are still PENDING
+  and fall back to the synth loop. Jump, fireball and item-pickup effects are
+  captured from the console; the other effects are still procedural. No
+  sample-exact A/B has been run against the C binary's device output.
 
 `docs/PARITY.md` records the measurements and the porting traps that cost real
 debugging time (C struct copies, level reload resets, raylib `Color` aliasing,
-struct-construction cost). `docs/PROJECT_STATE.md` is the project handoff; the
-next session starts there.
+struct-construction cost). For the current state start at
+`docs/FINISH_STATUS.md` (scoreboard) and `docs/FINISH_PLAN.md` (plan), then
+`docs/SESSION_HANDOFF.md` (latest session). `docs/PROJECT_STATE.md` is a
+historical snapshot (2026-11-03).

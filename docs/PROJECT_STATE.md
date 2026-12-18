@@ -1,5 +1,10 @@
 # Demon's Crest Fan Game — Project State and Handoff
 
+> **Historical snapshot (2026-11-03).** This file predates the Python port's
+> content work and is kept for the record. For the current state use
+> `docs/FINISH_STATUS.md` (scoreboard), `docs/FINISH_PLAN.md` (plan) and
+> `docs/SESSION_HANDOFF.md` (latest sessions).
+
 Last updated: 2026-11-03
 Active implementation: `projetos/opencode/DemonsCrestPythonPort` (Python 3 +
 raylib; the C tree below, ported 1:1 and verified — see `docs/PARITY.md`)

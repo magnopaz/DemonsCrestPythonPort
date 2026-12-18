@@ -1523,3 +1523,35 @@ tecto do cenário são as árvores em chamas, que impedem voar alto até ao
 confronto. A 50 é a mesma sala depois do incêndio (sem as copas em chamas).
 O port precisa da flag no save + destino condicional das portas. Registado em
 `docs/TAKES.md` §15.3b / §17.3 e no `FINISH_PLAN.md` (F4, `$28`).
+
+## F0 — placar e áudio PENDING/`--strict` (2026-12-17)
+
+- **`tools/finish_status.py`** + `docs/FINISH_STATUS.md`: imprime os portões
+  G1–G7 com números lidos dos assets (não estimativas) e reescreve o snapshot.
+  Corre com `.venv/bin/python tools/finish_status.py`. As tabelas manuais que
+  tem de manter (`BOSS_FIGHTS`, `STORY`) são o G4/G6 do placar.
+  Estado de hoje: G4 = 3/19 ok (8 parciais, 5 AI genérica, 2 sem handler, 1
+  placeholder); G5 = 9/17 WAV; G6 = 1/9; G3 = 555/862 unknown (62 espécies,
+  53 sem handler, 9 já portadas em unknown); G2: 113 salas, 44 partial, 48
+  sem BG2, 43 com colisão <8%, 3 fora do mundo.
+- **`tools/check_audio_assets.py`**: `PENDING` (mapeado sem WAV) separado de
+  `FAIL`; `--strict` é o portão de release. A regressão fica verde com 22
+  mappings PENDING (8 faixas). Dois problemas latentes só apareceram quando o
+  playback voltou a correr (antes o mapping falhava primeiro):
+  1. `music_boss_common` (manifest `area` 74) nunca tocava em 74
+     (`AREA_MUSIC[74]` = phalanx); o playback passa a escolher a primeira área
+     mapeada para a faixa (84). O save de captura é "front hall boss" (74):
+     possível falta de boss_common na 74 — verificar em F6.
+  2. O relógio do stream (ALSA null) só avançava 0.04–0.15 s com
+     `DC_NO_RENDER=1` (900 frames ≈ 0.1 s reais; o overworld dá 0.000 durante
+     milhares de frames). Sob `DC_NO_RENDER` o playback corre 12 000 frames e o
+     limite é `> 0`; um stream que não toca fica em 0.000.
+- Docs: README (17 WAVs → 9/17 PENDING; estado do projecto), `PROJECT_STATE.md`
+  com banner histórico, `AUDIO_PLAN.md` (PENDING/`--strict` + regra do
+  playback env), `FINISH_PLAN.md` F0 marcado feito (a reclassificação das 9
+  espécies passa para o início de F1).
+- **Regressão: PASS (448 s)** depois dos arranjos; `check_audio_assets --strict`
+  continua a falhar (8 faixas) — esperado.
+- **A seguir:** F1 — estágio II: `$7D`, `$65`, `$79`, `$74`; reclassificar as 9
+  espécies já portadas em `SPECIES_KIND_MAP` + dispatch por espécie no
+  `objects_init`.
