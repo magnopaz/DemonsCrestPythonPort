@@ -86,8 +86,8 @@ def unit_pass() -> list[str]:
         # $38 >= 0x12 skips the 0x20 write; index falls back to 0 velocity.
         errors.append(f"slot 0x12 body flags {o_hi.body_flags:#x}, "
                       f"want {parent_bf:#x}")
-    if o_hi.vx_fx != B75_VX[0] or o_hi.vy_fx != B75_VY[0]:
-        errors.append("fallback velocity index is not slot 0")
+    if o_hi.vx_fx != B75_VX[0x12] or o_hi.vy_fx != B75_VY[0x12]:
+        errors.append("slot 0x12 velocity is not $EB35/$EB63[0x12]")
 
     # ---- the 5-frame hidden/frame cycle ($0C) ----------------------------
     pool = ObjectPool()
@@ -175,7 +175,7 @@ def main() -> int:
         for e in errors:
             print("  -", e)
         return 1
-    print("bullet75: PASS (init tables/flip/$39-$3A variant, gravity clamp, "
+    print("bullet75: PASS (init 23-slot tables/flip/$39-$3A variant, gravity clamp, "
           "$0C cycle, spawner 13 children + free, bounds removal)")
     return 0
 

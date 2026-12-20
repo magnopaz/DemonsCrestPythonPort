@@ -210,6 +210,7 @@ class Object:
         self.spike_hits = 0        # $48 hits counted by the strong branch
         self.spike_pause = 0       # E1E2 $0F/$0E restore wait (approx.)
         self.parent_obj = None     # $1DD0/$1DD2/$1DD4 parent slot link
+        self.anim_ptr = 0          # $2A animation pointer/table word
 
 
 class ObjectPool:
@@ -244,6 +245,8 @@ class ObjectPool:
         self.bonehands_rng = DARK_RNG_SEED
         self.boss74_rng = DARK_RNG_SEED
         self.boss74_1dd6 = 0
+        self.boss74_1dd8 = 0
+        self.boss74_1ddb = 0
         # The $69 launch controller ($83:B9F1) and the fight's shared bytes.
         self.pit_parked = [9] * 10  # $1DDE[0..9]: 9 new, 1 back from a flight, 0 launched
         self.pit_launched = 0  # $1DE9: eyes the controller has released
@@ -379,6 +382,7 @@ def _reset_object(o: Object) -> None:
     o.spike_hits = 0
     o.spike_pause = 0
     o.parent_obj = None
+    o.anim_ptr = 0
 
 
 def _alloc(pool: ObjectPool):
@@ -1399,6 +1403,8 @@ def objects_init(pool: ObjectPool, level, player=None) -> None:
     pool.bonehands_rng = DARK_RNG_SEED
     pool.boss74_rng = DARK_RNG_SEED
     pool.boss74_1dd6 = 0
+    pool.boss74_1dd8 = 0
+    pool.boss74_1ddb = 0
     pool.pit_parked = [9] * 10
     pool.pit_launched = 0
     pool.pit_dead = 0
@@ -2816,10 +2822,10 @@ def _spawn_spike(pool: ObjectPool, src, player=None) -> None:
 B75_SPECIES = 0x75
 B75_VX = (0x021F, 0x0100, 0x0127, 0x005A, 0x0072, 0x0049, 0x0040, 0x0030,
           0x006E, 0x00AB, 0x016A, 0x0088, 0x0068, 0x0105, 0x00F2, 0x0279,
-          0x020A, 0x024F)                      # $81:EB35 words
+          0x020A, 0x024F, 0x00B5, 0x009C, 0x0200, 0x005A, 0x0068)  # 23 words $81:EB35
 B75_VY = (0x02D4, 0x0400, 0x0376, 0x05A8, 0x0478, 0x0376, 0x0400, 0x054A,
           0x06ED, 0x0478, 0x02D4, 0x077B, 0x04E6, 0x04E6, 0x0653, 0x02D4,
-          0x04E6, 0x0376)                      # $81:EB63 words
+          0x04E6, 0x0376, 0x05A8, 0x04E6, 0x0400, 0x02D4, 0x04E6)  # 23 words $81:EB63
 B75_YOFF = (0x0010, 0x0008, 0x0010, 0x0020, 0x0020, 0x0008)  # $81:EB93
 B75_SPAWN_FIRST = 5
 B75_SPAWN_LAST = 0x11
@@ -3061,6 +3067,86 @@ def _b39_update(pool: ObjectPool, o: Object, level, player) -> None:
     o.timer += 1
     if o.timer >= B39_LIFETIME:
         o.active = False
+
+
+# --------------------------------------------------------------------------
+# Species $77 - the $74 boss's persistent second child (init $83:F3CD,
+# update $83:F486, secondary $83:F3F1, aux $83:F406).  It follows the parent
+# through the parent's $1DD2 copy; when $1DDB is set the aux spawns five
+# $75 flags-2 projectiles ($38 = 0x12..0x16, $3A = 4..0, $39 = $81:EC39
+# bytes, $09 = $81:EC3E bytes with the parent-$0A bit 0x40 flip), then frees
+# itself via $828777 after loading $1DD8 = 0x0A.  Without $1DDB it only
+# ticks its own animation (skip when parent $42 != 0).
+# --------------------------------------------------------------------------
+B77_SPECIES = 0x77
+B77_EC43 = (0x0008, 0x0000, 0x0000, 0x0008, 0x0000)  # words, r=0..4
+B77_EC3E = (0x02, 0x01, 0x01, 0x02, 0x01)            # move_dir by r
+B77_EC39 = (0x10, 0x0E, 0x10, 0x12, 0x12)            # $75 $39 (anim id)
+B77_INIT_ANIM = 0x0C                                 # WRAM $0D5C in area 9
+
+
+def _spawn_b77(pool: ObjectPool, parent) -> Object | None:
+    """$74 init spawn: raw slot at the parent pixel, then init $F3CD."""
+    o = _alloc(pool)
+    if o is None:
+        return None
+    _reset_object(o)
+    o.active = True
+    o.type = OBJECT_ENEMY
+    o.species = B77_SPECIES
+    o.flags = 0
+    o.x_fx = (parent.x_fx >> 8) << 8
+    o.y_fx = (parent.y_fx >> 8) << 8
+    o.parent_obj = parent
+    o.hp = 1
+    o.max_hp = 1
+    o.damage = 0
+    o.body_flags = 0x20                  # $0A = $20
+    o.ay = 0x0040                        # $26 = $40
+    o.anim_id = B77_INIT_ANIM            # $0D5C -> $08
+    o.anim_ptr = 0xEC1D                  # $2A
+    o.hops = 0                           # $38
+    return o
+
+
+def _b77_aux(pool: ObjectPool, o: Object, parent) -> None:
+    """$83:F406 aux (folded into update)."""
+    if not pool.boss74_1ddb:
+        return                               # $808CBF is a no-op when still
+    body = parent.body_flags if parent is not None else 0
+    for k in range(5):
+        r = 4 - k
+        off = B77_EC43[r]
+        md = B77_EC3E[r]
+        if body & 0x40:
+            md ^= 0x03
+        child = _spawn_b75(pool, parent if parent is not None else o,
+                           flags=2, index=0x12 + k, move_dir=md,
+                           body_flags=body, burst=r, anchor=B77_EC39[r])
+        if child is None:
+            continue
+        if body & 0x40:
+            child.x_fx += off * 256
+        else:
+            child.x_fx -= off * 256
+    pool.boss74_1dd8 = 0x0A
+    o.active = False
+
+
+def _b77_update(pool: ObjectPool, o: Object, level, player) -> None:
+    """$83:F486 update + $F3F1 secondary + $F406 aux."""
+    parent = o.parent_obj
+    if o.hops != 0:
+        o.hops = 0
+        if parent is not None:
+            o.anim_id = parent.anim_id    # reload from parent $1DD4 $0D
+        # $80F915 palette select by $81:EC21[anim] (visual only)
+    elif parent is None or parent.attack_flag == 0:
+        pass                               # $80F83D anim tick (visual only)
+    if pool.boss74_1dd6:
+        o.body_flags |= 0x08              # secondary F3F1 flag bit
+    _b77_aux(pool, o, parent)
+    o.timer += 1
 
 
 PIT_CORE_SPECIES = 0x69
@@ -5405,6 +5491,8 @@ def objects_update(pool: ObjectPool, level, player) -> None:
                 _b78_update(pool, o, level, player)
             elif o.species == B39_SPECIES:
                 _b39_update(pool, o, level, player)
+            elif o.species == B77_SPECIES:
+                _b77_update(pool, o, level, player)
             elif o.species == MIMIC_SPECIES:
                 _mimic_update(pool, o, level, player)
             else:

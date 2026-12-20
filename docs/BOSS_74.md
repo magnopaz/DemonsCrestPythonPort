@@ -130,7 +130,7 @@ em 16 estados; `$05=$20/$22/$24` existem.)
   alternativo (estados 14/24), `$EA90` `$28` do estado 20, `$EAFD` words
   `$20` por `$3E`, `$EAD7` ponteiros de tabela RNG, `$EAF9` offset x.
 
-### Filho `$75` (projéctil de gelo/estilhaço; 18 ids `$38`) — **portado (2026-12-20)**
+### Filho `$75` (projéctil de gelo/estilhaço; 23 ids `$38`) — **portado (2026-12-20)**
 
 Init `$83:F01D`: `$03==1` -> `$F088` (spawna outro `$75` copiando `$38/$09`);
 senão `X = $03 >> 1`, `$08 = byte $0D30[X]`; se `$38 < 0x12`: `$0A=$20` e
@@ -267,3 +267,21 @@ e na regressão.
 `y -= vy` se bit 7, `$0C ^= FF` se bit 6, liberta após 32 updates — medido na
 take: slot 14 subiu 349,5→335 a 0,5 px/frame e ficou stale em 32). Secundário
 `$AEB9` é `rtl`; aux `$AEBA` = `$828777`. `tools/check_bullet39.py` PASS.
+
+
+### Correção das tabelas do `$75` + implementação `$77` (2026-12-20)
+
+As tabelas `$81:EB35`/`$EB63` têm **23** words cada (0x00..0x16), não 18:
+faltavam os índices 0x12..0x16 = `b5 9c 200 5a 68` (vx) e
+`5a8 4e6 400 2d4 4e6` (vy), usados exactamente pelos 5 filhos `$75` do `$77`.
+`B75_VX/B75_VY` completadas; `tools/check_bullet75.py` PASS.
+
+`$77` em `dcpy/object.py`: `B77_EC43/EC3E/EC39`, `B77_INIT_ANIM=0x0C`
+(WRAM `$0D5C` em área 9), `_spawn_b77` (init `$F3CD`: `$0A=$20`, `$26=$40`,
+anim `$0D5C`, `$2A=$EC1D`, `parent_obj`), `_b77_update` (update `$F486`:
+`$38` recarrega anim do pai e limpa; tick só quando `$42` do pai é 0;
+secundário `$F3F1` põe bit 0x08 com `$1DD6`; aux `$F406`: quando
+`pool.boss74_1ddb != 0` cria 5 `$75` flags 2 com `$38=0x12..0x16`, `$3A=4..0`,
+`$39=$EC39[r]`, `$09=$EC3E[r] ^ (3 se $0A&$40)`, `$0A` do pai, x deslocado por
+`$EC43[r]` (negado se bit `$40`), `$1DD8=0x0A`, e liberta o `$77`).
+`pool.boss74_1dd8/1ddb` novos. `tools/check_bullet77.py` PASS.

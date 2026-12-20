@@ -1704,3 +1704,9 @@ o `$74` (e filhos `$76/$77/$78/$39`) para o usar.
 `y -= $22`, toggle `$0C`, vida 32 updates medida na take, colocação do estado
 20 com `parent_offset`); `tools/check_bullet39.py` PASS na regressão. Faltam
 `$76/$77` e o `$74`.
+
+## F1 — `$75` tabelas completas (23) + `$77` portado (2026-12-20)
+
+`B75_VX/VY` agora com 23 words (índices 0x12..0x16 corrigidos), `$77`
+(`_spawn_b77`, `_b77_update`, `B77_*`, `pool.boss74_1dd8/1ddb`) e
+`tools/check_bullet77.py` PASS na regressão. Falta `$76` e o `$74`.
