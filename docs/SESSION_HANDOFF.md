@@ -1601,3 +1601,17 @@ O port precisa da flag no save + destino condicional das portas. Registado em
   unknown 421→405 (52 espécies). `tools/check_zombie.py` na regressão.
 - Aberto: variante B da área 41 (spawner `$E44B`), `$7E`, arte da sheet, sons.
 - Regressão completa: PASS (com check_zombie).
+
+## F1 — `$65` (braços/mãos esqueléticos da área 9): análise (2026-12-18)
+
+- Identificado pelas imagens da take `rec_stage2_trace/..._to_..._boneyard`
+  (g10600/10660/10700, `--shift -1`): os braços de marfim que saem do chão.
+  22 registos em 9/29/30; flags `$B0`/`$F0` (bit 6 escolhe o lado do gatilho).
+- `docs/HANDS_65.md`: init `83:A6B6`, update `83:A727` (tabela `A732`, tick
+  depois do handler), estados 0/2/4/6/8 com sub-tabelas, decisão `$81:DD1F`
+  (48 bytes), boxes aninhadas `DD0F/13/17/1B`, suporte `$AA6F` (tile `&$E0`),
+  filho `$AA57` (`$65` state 8), thresholds dx 24/48/74/96/128 (`DDB7`).
+- Trace `--step 20 --from 9600 --limit 13200` em `/tmp/bone_obj.csv`; takes
+  de referência em `/tmp/bone_ref`.
+- Continuação: decodificar estado 8 (`DD73..`, X=`$38` em `$000E/$000F`),
+  implementar `_spawn_bonehands`/`_bonehands_update`, arte, checker.
