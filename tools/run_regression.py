@@ -503,6 +503,14 @@ def main() -> int:
         check(skull_proc.returncode == 0,
               "skull79: check failed\n" + skull_proc.stdout[-800:])
 
+        # ---- Species $75: the $74 boss ice-shard projectile ----
+        bullet75_proc = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "check_bullet75.py")],
+            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, timeout=120)
+        check(bullet75_proc.returncode == 0,
+              "bullet75: check failed\n" + bullet75_proc.stdout[-800:])
+
         # ---- Area 7: the $05 flame/darkness cycle ----
         dark_proc = subprocess.run(
             [sys.executable, str(ROOT / "tools" / "check_dark_room.py"),

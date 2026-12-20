@@ -1684,3 +1684,10 @@ slot 8, `$76`/`$77` nos slots 9/10 (posições pai-1/pai-2); estado 0 parado em
 (1984,384) até g13675; estado 2 sobe 384->354; estados 34/36/30 com saltos
 (vy `$073C`/`$FB3C`...); `$76` acompanha com estado 12/28; `$75` e `$39` enchem
 o pool. Dados em `docs/BOSS_74.md` §"Medição ao vivo". Poll completo g14000..22202 feito a partir de `build/saves/boneyard_14000.sav` (save local, git-ignored; 236 amostras $74; $75/$39/$78/$76/$77 no pool; estados 34/36/30/4/6/10/14/20/22/26/28).
+
+## F1 — `$75` portado (2026-12-20)
+
+`dcpy/object.py`: species `$75` (`B75_*`, `_spawn_b75`, `_b75_init`,
+`_b75_spawner_update`, `_b75_update`; `pool.boss74_rng`); dispatch em
+`objects_update`; `tools/check_bullet75.py` PASS e na regressão. Ainda falta
+o `$74` (e filhos `$76/$77/$78/$39`) para o usar.

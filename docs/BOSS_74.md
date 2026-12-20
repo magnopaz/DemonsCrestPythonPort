@@ -130,7 +130,7 @@ em 16 estados; `$05=$20/$22/$24` existem.)
   alternativo (estados 14/24), `$EA90` `$28` do estado 20, `$EAFD` words
   `$20` por `$3E`, `$EAD7` ponteiros de tabela RNG, `$EAF9` offset x.
 
-### Filho `$75` (projéctil de gelo/estilhaço; 11 ids `$38`)
+### Filho `$75` (projéctil de gelo/estilhaço; 18 ids `$38`) — **portado (2026-12-20)**
 
 Init `$83:F01D`: `$03==1` -> `$F088` (spawna outro `$75` copiando `$38/$09`);
 senão `X = $03 >> 1`, `$08 = byte $0D30[X]`; se `$38 < 0x12`: `$0A=$20` e
@@ -233,3 +233,14 @@ O `$74` sai do pool depois de g19877 (junto com os filhos `$76` até 20102 e
 `$77` até 20302) — provável fim de luta/morte do boss na take; os `$75`/`$78`/
 `$39` continuam até ao fim da janela. `$77` fica em (pai-2, pai-2) e o `$76`
 em (pai-1, pai-1) em todas as amostras.
+
+
+Implementação `$75` em `dcpy/object.py`: `B75_VX/VY/YOFF` (tabelas `$81:EB35/
+EB63/EB93`), `_boss74_rng` (`pool.boss74_rng`, LCG `$BC904B` separado),
+`_spawn_b75` (equivalente a `$82877B` + init `$F01D`), `_b75_init`,
+`_b75_spawner_update` (`$F0AC`: 13 filhos `$38`=5..0x11, 2 por rajada a cada
+4 frames, depois `$828777`), `_b75_update` (`$F0EE`: ciclo `$0C`/`$38`,
+gravidade `$808D03` com clamp `-0x600`, x por `$09&1`). Dispatch em
+`objects_update` (`species 0x75`). `tools/check_bullet75.py` cobre init,
+viragem/`$0A`, variante `$03==2` (offset `$3A`/anim `$39`), clamp, ciclo
+`$0C`, spawner (24 updates, 13 filhos) e remoção; na regressão.

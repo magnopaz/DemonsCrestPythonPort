@@ -241,6 +241,7 @@ class ObjectPool:
         self.zombie_rng = DARK_RNG_SEED
         # $65 skeletal-arm decisions ($BC904B via $A7C6, state 6 glide).
         self.bonehands_rng = DARK_RNG_SEED
+        self.boss74_rng = DARK_RNG_SEED
         # The $69 launch controller ($83:B9F1) and the fight's shared bytes.
         self.pit_parked = [9] * 10  # $1DDE[0..9]: 9 new, 1 back from a flight, 0 launched
         self.pit_launched = 0  # $1DE9: eyes the controller has released
@@ -1393,6 +1394,7 @@ def objects_init(pool: ObjectPool, level, player=None) -> None:
     pool.dark_rng = DARK_RNG_SEED
     pool.zombie_rng = DARK_RNG_SEED
     pool.bonehands_rng = DARK_RNG_SEED
+    pool.boss74_rng = DARK_RNG_SEED
     pool.pit_parked = [9] * 10
     pool.pit_launched = 0
     pool.pit_dead = 0
@@ -2799,6 +2801,147 @@ def _spawn_spike(pool: ObjectPool, src, player=None) -> None:
     o.state = 0
     _spike_face(o, player, mirror=True)
     o.target_x_fx = o.move_dir & 0x03   # $3F
+
+
+# --------------------------------------------------------------------------
+# Species $75 - the ice-shard projectile spawned by the $74 boss
+# (docs/BOSS_74.md; init $83:F01D, update $83:F0EE, secondary $83:F0A5,
+# aux $83:F09E).  18 velocity slots $81:EB35/$81:EB63; $03 bit 0 is the
+# spawner variant that emits $38 = 5..17 children and then frees itself.
+# --------------------------------------------------------------------------
+B75_SPECIES = 0x75
+B75_VX = (0x021F, 0x0100, 0x0127, 0x005A, 0x0072, 0x0049, 0x0040, 0x0030,
+          0x006E, 0x00AB, 0x016A, 0x0088, 0x0068, 0x0105, 0x00F2, 0x0279,
+          0x020A, 0x024F)                      # $81:EB35 words
+B75_VY = (0x02D4, 0x0400, 0x0376, 0x05A8, 0x0478, 0x0376, 0x0400, 0x054A,
+          0x06ED, 0x0478, 0x02D4, 0x077B, 0x04E6, 0x04E6, 0x0653, 0x02D4,
+          0x04E6, 0x0376)                      # $81:EB63 words
+B75_YOFF = (0x0010, 0x0008, 0x0010, 0x0020, 0x0020, 0x0008)  # $81:EB93
+B75_SPAWN_FIRST = 5
+B75_SPAWN_LAST = 0x11
+B75_SPAWN_CD = 4
+
+
+def _boss74_rng(pool: ObjectPool) -> int:
+    """$BC904B shared LCG, private sequence so area-9 demos stay stable."""
+    seed = pool.boss74_rng & 0xFFFF
+    high = ((seed * 3) >> 8) & 0xFF
+    low = (high + (seed & 0xFF)) & 0xFF
+    pool.boss74_rng = (high << 8) | low
+    return low
+
+
+def _b75_init(o: Object, pool: ObjectPool) -> None:
+    """$83:F01D init (after the raw slot fields are set, like $82877B)."""
+    if o.flags & 0x01:
+        return                      # spawner variant: update owns the fields
+    subtype = o.flags & 0xFF
+    if o.hops < 0x12:
+        o.body_flags = 0x20
+        if o.hops & 0x01:
+            o.move_dir ^= 0x03
+        if o.move_dir & 0x01:
+            o.body_flags |= 0x40
+    idx = o.hops
+    if idx >= len(B75_VX):
+        idx = 0
+    o.spike_ay = 0x0040
+    o.vy_fx = B75_VY[idx]
+    o.vx_fx = B75_VX[idx]
+    o.hops = 0
+    if subtype != 2:
+        o.anim_id = ((_boss74_rng(pool) & 0x03) << 1) & 0xFF
+    else:
+        slot = o.burst & 0x3F
+        if slot >= len(B75_YOFF):
+            slot = 0
+        o.y_fx += B75_YOFF[slot] * 256
+        o.anim_id = o.spike_anchor & 0xFF   # $39 was the anim id in $03==2
+
+
+def _spawn_b75(pool: ObjectPool, parent, flags: int = 0, index: int = 0,
+               move_dir: int | None = None,
+               body_flags: int | None = None,
+               burst: int | None = None,
+               anchor: int | None = None) -> Object | None:
+    """$82877B for $75: pixel-aligned position, then init F01D."""
+    o = _alloc(pool)
+    if o is None:
+        return None
+    _reset_object(o)
+    o.active = True
+    o.type = OBJECT_ENEMY
+    o.species = B75_SPECIES
+    o.flags = flags
+    o.x_fx = (parent.x_fx >> 8) << 8
+    o.y_fx = (parent.y_fx >> 8) << 8
+    if body_flags is None:
+        body_flags = parent.body_flags if hasattr(parent, "body_flags") else 0
+    o.body_flags = body_flags & 0xFF
+    o.move_dir = (parent.move_dir if move_dir is None
+                  else move_dir) & 0xFF
+    o.hops = index & 0xFF
+    o.hp = 1
+    o.max_hp = 1
+    o.damage = 0
+    if burst is not None:
+        o.burst = burst & 0xFF              # $3A ($03 == 2 variant)
+    if anchor is not None:
+        o.spike_anchor = anchor & 0xFF      # $39 (anim id for $03 == 2)
+    _b75_init(o, pool)
+    return o
+
+
+def _b75_spawner_update(pool: ObjectPool, o: Object) -> None:
+    """$83:F0AC: $38 = 5 -> 0x11 children, two per burst then free."""
+    if o.hops == 0:
+        o.hops = B75_SPAWN_FIRST
+        o.phase = 2                # $3B: children left in this burst
+        o.burst = B75_SPAWN_CD     # $3A: frames until the next burst
+    if o.burst > 0:
+        o.burst -= 1
+        if o.burst > 0:
+            return
+    while True:
+        _spawn_b75(pool, o, flags=0, index=o.hops,
+                   move_dir=o.move_dir, body_flags=o.body_flags)
+        o.hops = (o.hops + 1) & 0xFF
+        if o.hops == B75_SPAWN_LAST:
+            _spawn_b75(pool, o, flags=0, index=B75_SPAWN_LAST,
+                       move_dir=o.move_dir, body_flags=o.body_flags)
+            o.active = False       # $F089 -> falls into the aux $828777
+            return
+        o.phase = (o.phase - 1) & 0xFF
+        if o.phase == 0:
+            break
+    o.phase = 2
+    o.burst = B75_SPAWN_CD
+
+
+def _b75_update(pool: ObjectPool, o: Object, level, player) -> None:
+    """$83:F0EE: spawner (flags bit 0) or the gravity arc projectile."""
+    if o.flags & 0x01:
+        _b75_spawner_update(pool, o)
+        return
+    o.anim_phase = 0              # stz $0C
+    if o.hops == 4:
+        o.hops = 0
+        o.anim_phase = 0x80
+    o.hops = (o.hops + 1) & 0xFF
+    o.vy_fx = _s16(o.vy_fx - o.spike_ay)
+    if o.vy_fx < -0x0600:
+        o.vy_fx = -0x0600
+    o.y_fx -= o.vy_fx
+    if o.move_dir & 0x01:
+        o.x_fx += o.vx_fx
+    else:
+        o.x_fx -= o.vx_fx
+    o.timer += 1
+    x = fx_to_float(o.x_fx)
+    y = fx_to_float(o.y_fx)
+    if (o.timer > 600 or y > float(level.world_h) + 64.0 or y < -64.0 or
+            x < level.play_min_x - 64.0 or x > level.play_max_x + 64.0):
+        o.active = False
 
 
 PIT_CORE_SPECIES = 0x69
@@ -5137,6 +5280,8 @@ def objects_update(pool: ObjectPool, level, player) -> None:
                 _spike_update(pool, o, level, player)
             elif o.species == SPIKE_SHARD_SPECIES:
                 _spike_shard_update(pool, o, level, player)
+            elif o.species == B75_SPECIES:
+                _b75_update(pool, o, level, player)
             elif o.species == MIMIC_SPECIES:
                 _mimic_update(pool, o, level, player)
             else:
