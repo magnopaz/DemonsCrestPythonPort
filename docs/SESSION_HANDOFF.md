@@ -1675,4 +1675,4 @@ cursor de animação `$0E/$0F` é o principal obstáculo de fidelidade.
 reabre quando o guião de saída limpa `pit_fight`; a arena do Belth (área 9)
 não tem transições/gate. `tools/check_pit_boss.py` ganhou `lock_pass()` (fake
 Game: 8→7 bloqueada com pit_fight, aberta sem, boss_alive também bloqueia) e
-continua PASS. Regressão completa a correr depois disto.
+continua PASS. Regressão completa PASS (commit `a47068a`).
