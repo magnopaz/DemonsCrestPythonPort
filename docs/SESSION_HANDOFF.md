@@ -1615,3 +1615,19 @@ O port precisa da flag no save + destino condicional das portas. Registado em
   de referência em `/tmp/bone_ref`.
 - Continuação: decodificar estado 8 (`DD73..`, X=`$38` em `$000E/$000F`),
   implementar `_spawn_bonehands`/`_bonehands_update`, arte, checker.
+
+## F1 — `$65` (mãos esqueléticas do boneyard) portado (2026-12-18)
+
+- `dcpy/object.py`: `_spawn_bonehands`/`_bonehands_update` — estados 0 (escondido
+  + sondas 6/56/96/120 → zonas 0/0x10/0x20 → tabela `$DD1F`; suporte `$AA6F`
+  em `x±0x30, y+8` com `attr & $E0 == $E0`), 2 (loop de 57+10 frames, `$3B`),
+  4 (`$3A=0x4E`, banda |dx| 24/48/74/96/128, `$3A=0x10`), 6 (encara, salto
+  `$20=0x175`, gravidade `$26=0x40`, vira `$09^=3`/`$0A^=$40`).
+  Zonas reais: 6..56→0, 56..96→0x10, 96..120→0x20; <6 ou >120→return.
+- `SPECIES_KIND_MAP[0x65]="enemy"`; 22 registos; handlers 31/80; unknown
+  405→383. `tools/check_bonehands.py` na regressão (PASS unit+runtime).
+- Aberto: estado 8 (filho `$AA57`, homing; não spawnado), arte, sons.
+- `OBJECT_POOL_SIZE` 26 → 41 (o ROM usa $1080..$1D4F; docs/COMBAT_HIT.md já
+documentava o limite de 26 do trace antigo). Sem isso a área 9 (8 mãos + 21
+peças do Belth + controlador = 30) não cabia e o controlador não nascia.
+- Regressão completa: PASS (com check_bonehands).

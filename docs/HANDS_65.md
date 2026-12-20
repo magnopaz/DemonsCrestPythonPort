@@ -179,3 +179,35 @@ Boxes: `$DD03` 4×4; `$DD07` 7×19; `$DD0B` 3×5; `$DD0F` 6×80; `$DD13`
 5. Checker `tools/check_bonehands.py`: unit init/HP/side gate/nested probes/
    decision table/2→6 spawn loop/4 attack timer/6 ground leap/8 child; runtime
    area 9 records and states.
+
+## Implementado (2026-12-18)
+
+`dcpy/object.py`: `_spawn_bonehands` + `_bonehands_update` (estados 0/2/4/6),
+`_bonehands_support` ($AA6F: `level_attr_at(x ± 0x30, y+8) & $E0 == $E0`,
+lado por `$0A` bit 6), `_bonehands_face_player` ($809E7F), `_bonehands_rng`
+(`pool.bonehands_rng`, LCG $BC904B), `_bonehands_state0_probe` (portão de lado,
+caixas aninhadas 6/56/96/120×80 → zonas 0/0x10/0x20, tabela `$DD1F`
+decodificada nos 48 bytes, gate vertical `dy >= 0x2A → 0x81`) e
+`_bonehands_state6_move` ($808BED/$808CBF simplificado: parede/aterragem →
+sub 6 → vira `$09^=3`, `$0A^=$40`).
+
+- `objects_init` despacha `$65` por espécie; `_update` chama
+  `_bonehands_update`; `SPECIES_KIND_MAP[0x65] = "enemy"` (22 registos
+  retipados; handlers 31/80; `unknown` 405 → 383).
+- Contacto: mão escondida (estado 0) não magoa o jogador nem é acertável
+  (o estado 0 fica fora da condição de acerto; a cauda de contacto ignora
+  estado 0); nos estados 2/4/6 entra a cauda genérica 14×18.
+- `tools/check_bonehands.py` (regressão): unidade (spawn/HP/lado/zonas/
+  tabela com LCG/estados 2/4/6 com tempos exatos/hop+aterragem+virada) +
+  runtime (área 9, 8 registos, HP 5, 402 faz 0→4→0→2, mãos `$F0`/longe ficam
+  em 0, mão escondida junto ao jogador não tira HP).
+- Pool: a área 9 tem 8 `$65` + 21 `$68` + controlador do Belth; o port tinha
+  `OBJECT_POOL_SIZE=26` (o ROM tem 41 símbolos, `$1080..$1D4F`). Subido para 41.
+- **Correcção face à análise**: as zonas das caixas são 6..56 → 0x00,
+  56..96 → 0x10, 96..120 → 0x20 (fora de 120 ou dentro de 6 = return);
+  a análise original tinha-as trocadas.
+
+Aberto: estado 8 (osso-filho `$AA57`, spawnado nos sub 0 dos estados 2/4):
+homing no jogador com tabelas `DD57/DD73/DD83/DD93/DD9F/DDAB` e alvo em
+WRAM `$000E/$000F,X`; não spawnado por agora (como `$7E` do `$7D`). Arte da
+sheet e sons `$36/$3B` por mapear.

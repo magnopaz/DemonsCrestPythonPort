@@ -214,12 +214,16 @@ o afloramento fora-do-mundo `$61` da 31 passou a ser reportado como
 "stray" pelo `audit_campaign.py` (qualquer registo ROM fora do mundo é
 inerte, seja qual for a espécie). `check_objects` 29/80 handlers, `unknown`
 555 → 421, 53 espécies com placeholder; `finish_status.py` regenerado.
-Falta: `$65` (8), `$79` (5), `$74` (1), arte, lock, `check_stage.py`.
+Falta: `$79` (5), `$74` (1), filho/estado 8 do `$65`, arte, lock, `check_stage.py`.
 
 **Feito (2026-12-18):** `$7D` portado — `_spawn_zombie`/`_zombie_update` com os
 6 estados do `$83:E43A` e animações medidas por poll de WRAM; `check_zombie.py`
 (unidade+runtime) na regressão; `SPECIES_KIND_MAP 0x7D=enemy` (16 registos;
 handlers 30/80, unknown 405). Abertos: variante B da área 41, `$7E`, arte.
+**Feito (2026-12-18, 2):** `$65` portado — `_spawn_bonehands`/`_bonehands_update`
+(estados 0/2/4/6, bins 6/56/96/120 → zonas da tabela `$DD1F`, suporte `$AA6F`),
+`check_bonehands.py` na regressão; 22 registos; handlers 31/80, unknown 383.
+Abertos: estado 8 (filho `$AA57`), arte, sons.
 
 - Portar as 4 espécies com arte cozida das takes existentes (boneyard, dark
   catacombs) e um checker por espécie.

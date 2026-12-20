@@ -483,6 +483,16 @@ def main() -> int:
         check(zombie_proc.returncode == 0,
               "zombie: check failed\n" + zombie_proc.stdout[-800:])
 
+        # ---- Species $65: the boneyard skeletal arms ----
+        bonehands_proc = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "check_bonehands.py"),
+             "--binary", str(binary), "--assets", str(assets),
+             "--tmp", str(out)],
+            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, timeout=300)
+        check(bonehands_proc.returncode == 0,
+              "bonehands: check failed\n" + bonehands_proc.stdout[-800:])
+
         # ---- Area 7: the $05 flame/darkness cycle ----
         dark_proc = subprocess.run(
             [sys.executable, str(ROOT / "tools" / "check_dark_room.py"),

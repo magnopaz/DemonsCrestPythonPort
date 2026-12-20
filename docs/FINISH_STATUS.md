@@ -8,7 +8,7 @@
 |---|---|---|
 | G1 regressão verde | PENDENTE | áudio: 9/17 faixas com WAV, 22 mappings pending |
 | G2 mundo | PENDENTE | 113 salas: 69 playable, 44 partial; 45 com problemas; 48 sem BG2; 43 com colisão <8%; 3 objectos fora do mundo |
-| G3 sem placeholders | PENDENTE | 405/862 registos unknown; 52 espécies com unknown (52 sem handler, 0 já portadas mas ainda em unknown); 37/82 espécies tipadas |
+| G3 sem placeholders | PENDENTE | 383/862 registos unknown; 51 espécies com unknown (51 sem handler, 0 já portadas mas ainda em unknown); 38/82 espécies tipadas |
 | G4 bosses fiéis | 3/19 ok | 8 parciais, 5 AI genérica, 2 sem handler, 1 placeholder |
 | G5 áudio do ROM | 9/17 WAV | faltam 8: music_title, music_dark_forest_cave, music_poseidonia_depths, music_mountains, music_mountains_valley, music_phalanx, music_demon_hideout, music_ending |
 | G6 história e menus | 1/9 | ver a lista abaixo |

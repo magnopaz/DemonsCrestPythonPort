@@ -1,6 +1,6 @@
 """Level object pool, spawn rules and per-species AI (port of object.c).
 
-The pool keeps 26 reusable slots; ``events`` carries the one-frame flags the
+The pool keeps 41 reusable slots (the ROM's $1080..$1D4F); ``events`` carries the one-frame flags the
 audio/HUD layers consume, and the boss bookkeeping mirrors the C struct. All
 positions are 8.8 fixed point, exactly like the native port, so every spawn,
 hop, bob and projectile speed keeps the ROM's numbers.
@@ -231,6 +231,8 @@ class ObjectPool:
         # $7D zombie rolls ($E4D2/$E650/$E676).  Kept apart from dark_rng so
         # the area-7 bat/ghost replays keep their measured RNG stream.
         self.zombie_rng = DARK_RNG_SEED
+        # $65 skeletal-arm decisions ($BC904B via $A7C6, state 6 glide).
+        self.bonehands_rng = DARK_RNG_SEED
         # The $69 launch controller ($83:B9F1) and the fight's shared bytes.
         self.pit_parked = [9] * 10  # $1DDE[0..9]: 9 new, 1 back from a flight, 0 launched
         self.pit_launched = 0  # $1DE9: eyes the controller has released
@@ -1375,6 +1377,7 @@ def objects_init(pool: ObjectPool, level) -> None:
     pool.pit_rng = 0
     pool.dark_rng = DARK_RNG_SEED
     pool.zombie_rng = DARK_RNG_SEED
+    pool.bonehands_rng = DARK_RNG_SEED
     pool.pit_parked = [9] * 10
     pool.pit_launched = 0
     pool.pit_dead = 0
@@ -1449,6 +1452,9 @@ def objects_init(pool: ObjectPool, level) -> None:
             continue
         if src.species == ZOMBIE_SPECIES:
             _spawn_zombie(pool, src, level)
+            continue
+        if src.species == BONEHANDS_SPECIES:
+            _spawn_bonehands(pool, src, level)
             continue
         if src.type == LEVEL_OBJECT_URN:
             _spawn_urn(pool, src)
@@ -2060,6 +2066,311 @@ def _spawn_zombie(pool: ObjectPool, src, level=None) -> None:
     o.spit_left = 0
     o.landings = 0
     _zombie_anim_reset(o, 0)             # $E3D8: animation 0 reset
+
+
+# --------------------------------------------------------------------------
+# Species $65 - skeletal arms of the boneyard (docs/HANDS_65.md)
+#
+# Init $83:A6B6, update $83:A727 (table $A732: 0=A73C, 2=A7E7, 4=A82F,
+# 6=A891, 8=A907; animation tick after the handler).
+#   0 $A73C  hidden: sub 0 -> 2 (anim 0, $3A=8) -> 4.  Sub 4 gates on the
+#            record side (flags bit 6: $B0 fires for the player on the left,
+#            $F0 on the right), 4 nested $809CA4 probes $DD0F/13/17/1B
+#            (6/56/96/120 x 80) into $3A zones, then RNG $BC904B picks
+#            $DD1F[$3A + rng&15]: 0x81/82/83 -> state 2 ($3B=1/2/3), 4 or 6.
+#            Player >= 0x2A below forces A=$81.  After every state-0 frame
+#            $AA6F probes the tile at x +/- 0x30 (side from $0A bit 6),
+#            y+8: attr & $E0 != $E0 -> state 6.
+#   2 $A7E7  sub 0 spawns a $65 child ($AA57, child state 8; NOT modelled),
+#            anim 2, $3A=0x39, $3D=0, $3C=0x0A; sub 2 runs $3A down to 0,
+#            anim 0 reset, $3A=$3C; sub 4 runs it down, dec $3B: 0 -> state
+#            0, else support probe: solid restarts sub 0, broken -> state 6.
+#   4 $A82F  sub 0 spawns a child, anim 4, $3A=0x4E, $3C=0x0E; sub 2 at
+#            $3A=$13 stores the |dx| band (+2/4/6/8/10 for 24/48/74/96/128
+#            from $DDB7) in $3D, at 0 anim 0 and $3A=$10; sub 4 -> state 0.
+#   6 $A891  sub 0 faces the player ($809E7F), anim 6, $3A=0x1E; sub 2 at
+#            0 sets $20=0x0175, $26=0x40 and enters the hop; sub 4 moves x
+#            with $808BED + gravity/$808CBF: ground/wall contact -> sub 6
+#            (5 frames); sub 6 flips $09^=3 / $0A^=$40 and re-enters sub 4.
+#   8 $A907  child bone: not ported (children are not spawned); see docs.
+# --------------------------------------------------------------------------
+BONEHANDS_SPECIES = 0x65
+BONEHANDS_HP = 5
+BONEHANDS_CHILD_HP = 1
+BONEHANDS_TIMER_I = 0x39      # state 2 sub 0 $3A
+BONEHANDS_TIMER_II = 0x0A     # state 2 $3C (second sub timer)
+BONEHANDS_ATTACK_WIND = 0x4E  # state 4 sub 0 $3A
+BONEHANDS_ATTACK_BAND = 0x13  # frame when state 4 measures |dx|
+BONEHANDS_ATTACK_REST = 0x10  # state 4 sub 4 $3A
+BONEHANDS_ALERT = 0x1E        # state 6 sub 0 $3A
+BONEHANDS_HOP_VX = 0x0175     # $20/$21 word set by state 6 sub 2 ($75,$01)
+BONEHANDS_GRAVITY = 0x0040    # $26
+BONEHANDS_TURN_WAIT = 5       # state 6 sub 4 $3A after contact
+BONEHANDS_PROBES = ((6, 80), (56, 80), (96, 80), (120, 80))
+BONEHANDS_DECISION = (
+    0x83, 0x82, 0x82, 0x82, 0x81, 0x81, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04,
+    0x06, 0x06, 0x06, 0x06, 0x83, 0x83, 0x82, 0x82, 0x82, 0x82, 0x82, 0x81,
+    0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x83, 0x83, 0x82, 0x82,
+    0x82, 0x82, 0x82, 0x81, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04,
+)
+BONEHANDS_DX_BANDS = (24.0, 48.0, 74.0, 96.0, 128.0)   # $DDB7..
+
+
+def _bonehands_rng(pool: ObjectPool) -> int:
+    """$BC904B ($A7C6/$AA26): the shared 16-bit LCG, low byte."""
+    seed = pool.bonehands_rng & 0xFFFF
+    high = ((seed * 3) >> 8) & 0xFF
+    low = (high + (seed & 0xFF)) & 0xFF
+    pool.bonehands_rng = (high << 8) | low
+    return low
+
+
+def _bonehands_side(o: Object) -> int:
+    """The wall side of a record: +0x30, or -0x30 when $0A bit 6 is set."""
+    return -0x30 if (o.body_flags & 0x40) else 0x30
+
+
+def _bonehands_support(o: Object, level) -> bool:
+    """$AA6F: tile at (x + $AA6F offset, y + 8) has attr & $E0 == $E0."""
+    attr = level_attr_at(level, fx_to_float(o.x_fx) + _bonehands_side(o),
+                         fx_to_float(o.y_fx) + 8.0)
+    return (attr & 0xE0) == 0xE0
+
+
+def _bonehands_face_player(o: Object, player) -> None:
+    """$809E7F: $09 bits 0-1 face the player; $0A bit 6 mirrors right."""
+    side = 1 if player.x >= fx_to_float(o.x_fx) else 2
+    o.move_dir = side
+    o.body_flags = (o.body_flags & 0xBF) | (0x40 if (side & 1) else 0)
+    o.facing = 1 if (side & 1) else -1
+
+
+def _bonehands_state0_probe(o: Object, pool: ObjectPool, player) -> None:
+    """$A762: side gate, nested boxes, RNG decision table."""
+    if player is None:
+        return
+    flag = 0x40 if (o.body_flags & 0x40) else 0
+    x = 0x40 if fx_to_float(o.x_fx) >= player.x else 0
+    if x == flag:
+        return
+    ox = fx_to_float(o.x_fx)
+    oy = fx_to_float(o.y_fx)
+
+    def inside(box):
+        return (abs(player.x - ox) < box[0] + PLAYER_PROBE_HALF[0] and
+                abs(player.y - oy) < box[1] + PLAYER_PROBE_HALF[1])
+
+    if inside(BONEHANDS_PROBES[0]):          # $A788: inside 6 -> return
+        return
+    if inside(BONEHANDS_PROBES[1]):          # $A78C hit 56: zone 0
+        o.burst = 0
+    elif inside(BONEHANDS_PROBES[2]):        # $A799 hit 96: zone 0x10
+        o.burst = 0x10
+    elif inside(BONEHANDS_PROBES[3]):        # $A7AB hit 120: zone 0x20
+        o.burst = 0x20
+    else:                                    # $A7AB miss 120: return
+        return
+    # $A7AD: vertical gate
+    dy = player.y - oy
+    if dy >= 0x2A:
+        value = 0x81
+    else:
+        value = BONEHANDS_DECISION[(o.burst + (_bonehands_rng(pool) & 0x0F))
+                                   % len(BONEHANDS_DECISION)]
+    if value & 0x80:
+        o.phase = value & 0x7F                  # $3B
+        o.state = 2
+    else:
+        o.state = value
+    o.substate = 0
+
+
+def _bonehands_state6_move(o: Object, level) -> bool:
+    """$808BED + $808CBF while hopping: returns True on wall/ground contact."""
+    direction = 1 if (o.move_dir & 1) else -1
+    ox = fx_to_float(o.x_fx)
+    oy = fx_to_float(o.y_fx)
+    hit = False
+    nx_fx = o.x_fx + direction * o.vx_fx
+    if level_is_solid_at(level, fx_to_float(nx_fx) + direction * 6.0,
+                         oy - 6.0):
+        hit = True
+    else:
+        o.x_fx = nx_fx
+    # gravity step ($808CBF): $22 -= $26 (word $22 kept in o.vy_fx)
+    o.vy_fx -= BONEHANDS_GRAVITY
+    dy = -o.vy_fx
+    ny_fx = o.y_fx + dy
+    if dy > 0:
+        surf = level_floor_at(level, fx_to_float(o.x_fx),
+                              fx_to_float(ny_fx) + 2.0)
+        if surf is not None and surf <= fx_to_float(o.y_fx) + 12.0:
+            o.y_fx = float_to_fx(surf)
+            o.vy_fx = 0
+            hit = True
+        else:
+            o.y_fx = ny_fx
+    elif dy < 0:
+        if level_is_solid_at(level, fx_to_float(o.x_fx),
+                             fx_to_float(ny_fx) - 4.0):
+            o.vy_fx = 0
+            hit = True
+        else:
+            o.y_fx = ny_fx
+    return hit
+
+
+def _bonehands_update(pool: ObjectPool, o: Object, level, player) -> None:
+    """Species $65: update $83:A727 state machine (docs/HANDS_65.md)."""
+    if o.state == 0:                     # $A73C hidden + probe
+        sub = o.substate
+        if sub == 0:
+            o.substate = 2
+            o.anim_id = 0
+            o.burst = 8
+        elif sub == 2:
+            o.burst -= 1
+            if o.burst <= 0:
+                o.substate = 4
+        elif sub == 4:
+            _bonehands_state0_probe(o, pool, player)
+        else:
+            o.substate = 0
+        if o.state == 0 and not _bonehands_support(o, level):
+            o.state = 6
+            o.substate = 0
+        return
+
+    if o.state == 2:                     # $A7E7 spawn loop
+        sub = o.substate
+        if sub == 0:
+            o.substate = 2
+            o.anim_id = 2
+            o.burst = BONEHANDS_TIMER_I
+            o.spit_left = 0
+            o.spit_cd = BONEHANDS_TIMER_II
+            # $AA57: a $65 child (state 8) is allocated here; its machine is
+            # not ported yet (docs/HANDS_65.md state 8).
+        elif sub == 2:
+            o.burst -= 1
+            if o.burst <= 0:
+                o.substate = 4
+                o.anim_id = 0
+                o.burst = o.spit_cd
+        elif sub == 4:
+            o.burst -= 1
+            if o.burst <= 0:
+                o.phase -= 1
+                if o.phase <= 0:
+                    o.state = 0
+                    o.substate = 0
+                elif _bonehands_support(o, level):
+                    o.substate = 0          # $A829 -> $A7F2: loop
+                else:
+                    o.state = 6
+                    o.substate = 0
+        else:
+            o.substate = 0
+        return
+
+    if o.state == 4:                     # $A82F timed attack
+        sub = o.substate
+        if sub == 0:
+            o.substate = 2
+            o.anim_id = 4
+            o.burst = BONEHANDS_ATTACK_WIND
+            o.spit_cd = 0x0E
+            # $AA57 child spawn (not modelled)
+        elif sub == 2:
+            if o.burst == BONEHANDS_ATTACK_BAND and player is not None:
+                dx = abs(player.x - fx_to_float(o.x_fx))
+                band = 0x0A
+                for i, thresh in enumerate(BONEHANDS_DX_BANDS):
+                    if dx < thresh:
+                        band = 2 + 2 * i
+                        break
+                o.spit_left = band         # $3D
+            o.burst -= 1
+            if o.burst <= 0:
+                o.substate = 4
+                o.anim_id = 0
+                o.burst = BONEHANDS_ATTACK_REST
+        elif sub == 4:
+            o.burst -= 1
+            if o.burst <= 0:
+                o.state = 0
+                o.substate = 0
+        else:
+            o.substate = 0
+        return
+
+    if o.state == 6:                     # $A891 face, hop, turn
+        sub = o.substate
+        if sub == 0:
+            o.substate = 2
+            o.anim_id = 6
+            if player is not None:
+                _bonehands_face_player(o, player)
+            o.burst = BONEHANDS_ALERT
+        elif sub == 2:
+            o.burst -= 1
+            if o.burst <= 0:
+                o.substate = 4
+                o.vx_fx = BONEHANDS_HOP_VX
+                o.vy_fx = 0
+        elif sub == 4:
+            if _bonehands_state6_move(o, level):
+                o.substate = 6
+                o.burst = BONEHANDS_TURN_WAIT
+        elif sub == 6:
+            o.burst -= 1
+            if o.burst <= 0:
+                o.substate = 4
+                o.move_dir ^= 3
+                o.body_flags ^= 0x40
+                o.facing = 1 if (o.move_dir & 1) else -1
+        else:
+            o.substate = 0
+        return
+
+    if o.state == 8:                     # $A907 child bone: not ported
+        return
+
+    o.state = 0
+    o.substate = 0
+
+
+def _spawn_bonehands(pool: ObjectPool, src, level=None) -> None:
+    """$83:A6B6 init for a $65 room record (HP 5; docs/HANDS_65.md)."""
+    o = _alloc(pool)
+    if o is None:
+        return
+    _reset_object(o)
+    o.active = True
+    o.type = OBJECT_ENEMY
+    o.species = BONEHANDS_SPECIES
+    o.flags = src.flags
+    o.x_fx = float_to_fx(src.x)
+    o.y_fx = float_to_fx(src.y)
+    o.origin_x_fx = o.x_fx
+    o.origin_y_fx = o.y_fx
+    o.hp = BONEHANDS_HP
+    o.max_hp = o.hp
+    o.damage = 1
+    o.body_flags = int(src.flags)     # $0A = $03 (record flags)
+    o.move_dir = 0                    # $09 (set by $809E7F in state 6)
+    o.facing = 1 if (src.flags & 0x40) else -1
+    o.hide_timer = 0x14               # $42
+    o.state = 0
+    o.substate = 0
+    o.burst = 0
+    o.phase = 0
+    o.spit_cd = 0
+    o.spit_left = 0
+    o.hops = 0                        # $38 (child target index; parent 0)
+    o.anim_id = 0
+    o.anim_subtimer = 0
+    o.anim_cursor = 0
 
 
 PIT_CORE_SPECIES = 0x69
@@ -4390,6 +4701,10 @@ def objects_update(pool: ObjectPool, level, player) -> None:
                 # Authentic $83:E43A handler (docs/ZOMBIE_7D.md). The
                 # contact-damage tail below still runs for zombies.
                 _zombie_update(pool, o, level, player)
+            elif o.species == BONEHANDS_SPECIES:
+                # Authentic $83:A727 handler (docs/HANDS_65.md); the child
+                # bone state 8 is not ported yet.
+                _bonehands_update(pool, o, level, player)
             elif o.species == MIMIC_SPECIES:
                 _mimic_update(pool, o, level, player)
             else:
@@ -4486,7 +4801,9 @@ def objects_update(pool: ObjectPool, level, player) -> None:
             oy = fx_to_float(o.y_fx)
             px = player.x
             py = player.y - 10.0
-            if abs(ox - px) < 14.0 and abs(oy - py) < 18.0:
+            if (abs(ox - px) < 14.0 and abs(oy - py) < 18.0 and
+                    not (o.species == BONEHANDS_SPECIES and o.state == 0)):
+                # Hidden $65 arms (state 0) do not hurt the player.
                 if player.dash_timer > 0:
                     o.hp = 0
                     o.active = False
