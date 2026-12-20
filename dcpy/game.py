@@ -182,7 +182,7 @@ def game_reset(game: Game) -> None:
     game.intro_timer = 110
     player_init(game.player, game.level)
     projectiles_init(game.projectiles)
-    objects_init(game.objects, game.level)
+    objects_init(game.objects, game.level, game.player)
     game.darkness = 0.0
     game.dark_room = game.level.area_id == 7
     camera_init(game.camera, game.level)
@@ -242,7 +242,7 @@ def game_transition_to_area(game: Game, area_id: int, spawn_id: int) -> bool:
         p.x = sp.x
         p.y = sp.y
     projectiles_init(game.projectiles)
-    objects_init(game.objects, game.level)
+    objects_init(game.objects, game.level, game.player)
     game.darkness = 0.0
     game.dark_room = game.level.area_id == 7
     camera_init(game.camera, game.level)
@@ -569,7 +569,7 @@ def game_init(game: Game, asset_dir: str) -> bool:
     player_init(game.player, game.level)
     game.intro_timer = 110
     projectiles_init(game.projectiles)
-    objects_init(game.objects, game.level)
+    objects_init(game.objects, game.level, game.player)
     game.darkness = 0.0
     game.dark_room = game.level.area_id == 7
     camera_init(game.camera, game.level)

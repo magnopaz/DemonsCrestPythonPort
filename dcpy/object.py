@@ -201,6 +201,14 @@ class Object:
         self.timer = 0
         self.body_flags = 0       # $0A: zombie facing bit $40 / $20 body flag
         self.walk_parity = 0      # $7D state-0 1/2-px walk bob parity
+        # $79 bouncing skull-ball (docs/SKULL_79.md) and its $7A shards.
+        self.spike_ay = 0          # $26 acceleration
+        self.spike_ax = 0          # $24 horizontal deceleration
+        self.spike_anchor = 0      # $39 pixel-y anchor
+        self.spike_saved_dir = 0   # $3D saved $09 for the hit-stun restore
+        self.spike_saved_anim = 0  # $45 saved $0D
+        self.spike_hits = 0        # $48 hits counted by the strong branch
+        self.spike_pause = 0       # E1E2 $0F/$0E restore wait (approx.)
 
 
 class ObjectPool:
@@ -360,6 +368,13 @@ def _reset_object(o: Object) -> None:
     o.timer = 0
     o.body_flags = 0
     o.walk_parity = 0
+    o.spike_ay = 0
+    o.spike_ax = 0
+    o.spike_anchor = 0
+    o.spike_saved_dir = 0
+    o.spike_saved_anim = 0
+    o.spike_hits = 0
+    o.spike_pause = 0
 
 
 def _alloc(pool: ObjectPool):
@@ -1365,7 +1380,7 @@ def _spawn_ogre(pool: ObjectPool, src) -> None:
     o.facing = 1 if src.x < 512.0 else -1
 
 
-def objects_init(pool: ObjectPool, level) -> None:
+def objects_init(pool: ObjectPool, level, player=None) -> None:
     # memset(pool, 0, sizeof(*pool)), then the phase default.
     for slot in pool.slots:
         _reset_object(slot)
@@ -1455,6 +1470,9 @@ def objects_init(pool: ObjectPool, level) -> None:
             continue
         if src.species == BONEHANDS_SPECIES:
             _spawn_bonehands(pool, src, level)
+            continue
+        if src.species == SPIKE_SPECIES:
+            _spawn_spike(pool, src, player)
             continue
         if src.type == LEVEL_OBJECT_URN:
             _spawn_urn(pool, src)
@@ -2371,6 +2389,416 @@ def _spawn_bonehands(pool: ObjectPool, src, level=None) -> None:
     o.anim_id = 0
     o.anim_subtimer = 0
     o.anim_cursor = 0
+
+
+# --------------------------------------------------------------------------
+# Species $79 - bouncing skull-ball (docs/SKULL_79.md)
+#
+# Init $83:DF75, update $83:E09B (preamble $E09B, state table $E091:
+# E0C5 E114 E258 E281 E2C3 = states 0,2,4,6,8), secondary $83:DFF9 (hit
+# reaction), aux $83:DFD3 (sound only).  It spawns three $7A shards.
+# --------------------------------------------------------------------------
+SPIKE_SPECIES = 0x79
+SPIKE_SHARD_SPECIES = 0x7A
+SPIKE_HALF = (5, 12)                   # bank-$81 record $E9E8
+SPIKE_PROBES = ((52, 80), (256, 80))   # $81:EA01 / $81:EA05 half extents
+SPIKE_LAUNCH_VX = 0x0080
+SPIKE_LAUNCH_VY = 0x0102
+SPIKE_LAUNCH_AY = 6
+SPIKE_KNOCK_VX = 0x0250
+SPIKE_KNOCK_AX = 0x0021
+SPIKE_FALL_VY = 0x03FF
+SPIKE_FALL_AY = 0x002A
+SPIKE_FALL_PHASE = 0x18
+SPIKE_RESTORE_WAIT = 4                 # approx. of E1E2 $0F==4/$0E==1
+# $81:E9EC / $81:E9EE: [hide 0, hide 1] for $03 bit 0 clear / set.
+SPIKE_SPEED_TABLE = {0: (0x0180, 0x0144), 1: (0x0144, 0x0180)}
+# $7A shard init ($83:E318) indexed by the child's $38:
+# (vx, vy, y offset px, x offset px, anim id) from $81:EA09/0F/15/1B/21.
+SHARD_TABLE = {
+    0: (0x00C0, 0x0400, 12, 0, 0x0C),
+    1: (0x010F, 0x02D4, -8, 8, 0x0E),
+    2: (0x0180, 0x0200, -12, 4, 0x10),
+}
+SHARD_ANIM = 0x40                      # $26
+
+
+def _s16(value: int) -> int:
+    value &= 0xFFFF
+    return value - 0x10000 if value & 0x8000 else value
+
+
+def _spike_face(o: Object, player, mirror: bool = True) -> None:
+    """$809E63 ($809E7F with $0A bit 6): $09 low bits face the player."""
+    if player is None:
+        return
+    side = 1 if player.x >= fx_to_float(o.x_fx) else 2
+    o.move_dir = (o.move_dir & ~0x03) | side
+    o.facing = 1 if (side & 1) else -1
+    if mirror:
+        o.body_flags = (o.body_flags & 0xBF) | (0x40 if (side & 1) else 0)
+
+
+def _spike_move_x(o: Object) -> None:
+    """$808C77: bit 1 (+) / bit 2 (-) move the x by vx."""
+    bits = o.move_dir & 0x03
+    if bits & 0x01:
+        o.x_fx += o.vx_fx
+    elif bits & 0x02:
+        o.x_fx -= o.vx_fx
+
+
+def _spike_move_y(o: Object) -> None:
+    """$808C8B: bit 4 (+) / bit 8 (-) move the y by vy."""
+    bits = o.move_dir & 0x0C
+    if bits & 0x04:
+        o.y_fx += o.vy_fx
+    elif bits & 0x08:
+        o.y_fx -= o.vy_fx
+
+
+def _spike_spawn_shards(pool: ObjectPool, parent: Object) -> None:
+    """$83:E2FA: three $7A shards with $38 = 2,1,0 and the parent's $09."""
+    parent.phase = 0
+    for index in (2, 1, 0):
+        o = _alloc(pool)
+        if o is None:
+            return
+        _reset_object(o)
+        o.active = True
+        o.type = OBJECT_ENEMY
+        o.species = SPIKE_SHARD_SPECIES
+        o.flags = 0
+        # $82877B copies the parent's pixel position and $0A body flags.
+        o.x_fx = (parent.x_fx >> 8) << 8
+        o.y_fx = (parent.y_fx >> 8) << 8
+        o.body_flags = parent.body_flags
+        o.move_dir = parent.move_dir & 0xFF
+        o.vy_fx = 0
+        o.vx_fx = 0
+        vx, vy, yoff, xoff, anim = SHARD_TABLE[index]
+        o.spike_ay = SHARD_ANIM
+        o.vx_fx = vx
+        o.vy_fx = vy
+        o.y_fx -= yoff * 256
+        if o.body_flags & 0x40:
+            o.x_fx += xoff * 256
+        else:
+            o.x_fx -= xoff * 256
+        o.hops = index            # $38
+        o.hp = 1
+        o.max_hp = 1
+        o.damage = 0
+        o.anim_id = anim
+        if index == 0:
+            o.attack_flag = 2     # $0B = 2 when $38 == 0 (E35E)
+
+
+def _spike_shard_update(pool: ObjectPool, o: Object, level,
+                        player) -> None:
+    """$83:E373 update for a $7A shard: gravity arc (clamped) + x move."""
+    # $808D03: vy -= $26, clamp -0x600; y -= vy.
+    o.vy_fx = _s16(o.vy_fx - o.spike_ay)
+    if o.vy_fx < -0x0600:
+        o.vy_fx = -0x0600
+    o.y_fx -= o.vy_fx
+    _spike_move_x(o)
+    o.timer += 1
+    x = fx_to_float(o.x_fx)
+    y = fx_to_float(o.y_fx)
+    if (o.timer > 600 or y > float(level.world_h) + 48.0 or y < -48.0 or
+            x < level.play_min_x - 48.0 or x > level.play_max_x + 48.0):
+        o.active = False
+
+
+def _spike_launch(o: Object, anchor: int | None = None) -> None:
+    """$83:E1B8..E1CB ($E18A): enter state 4 with the bounce velocity."""
+    if anchor is None:
+        anchor = (o.y_fx >> 8) & 0xFFFF
+    o.spike_anchor = anchor & 0xFFFF
+    o.vx_fx = SPIKE_LAUNCH_VX
+    o.vy_fx = SPIKE_LAUNCH_VY
+    o.spike_ay = SPIKE_LAUNCH_AY
+    o.probe_timer = 0
+    horiz = 1 if (o.body_flags & 0x40) else 2
+    if o.flags & 0x01:
+        o.hide_timer = 1
+        vert = 0x04
+        anim = 6
+    else:
+        o.hide_timer = 0
+        vert = 0x08
+        anim = 0x0A
+    o.move_dir = horiz | vert
+    o.facing = 1 if (horiz & 1) else -1
+    o.state = 4
+    o.anim_id = anim
+
+
+def _spike_probe(o: Object, level, player) -> None:
+    """$83:E15D: probe around (x, anchor - 12 px); on a hit launch.
+
+    E15D temporarily writes $34 = $39 - 12 (pixel y) for $809CA4 and E18A
+    then stores that same shifted value back into $39 (the anchor climbs
+    12 px per successful probe).
+    """
+    if player is None:
+        return
+    centre_y = (o.spike_anchor - 12) & 0xFFFF
+    half_w, half_h = SPIKE_PROBES[1 if (o.flags & 0x04) else 0]
+    inside = (abs(player.x - fx_to_float(o.x_fx)) <
+              half_w + PLAYER_PROBE_HALF[0] and
+              abs(player.y - float(centre_y)) <
+              half_h + PLAYER_PROBE_HALF[1])
+    if inside:
+        _spike_launch(o, anchor=centre_y)
+
+
+def _spike_knock_step(pool: ObjectPool, o: Object) -> None:
+    """$83:E1E2: while frozen, slide by vx (ax decel); then restore."""
+    if o.vx_fx >= 0:
+        _spike_move_x(o)
+        o.vx_fx = _s16(o.vx_fx - o.spike_ax)
+        return
+    o.spike_pause += 1
+    if o.spike_pause < SPIKE_RESTORE_WAIT:
+        return
+    o.spike_pause = 0
+    o.move_dir = o.spike_saved_dir
+    o.facing = 1 if (o.move_dir & 1) else -1
+    o.turn_flag = 0
+    o.anim_id = o.spike_saved_anim
+    o.vx_fx = 0x0080
+
+
+def _spike_on_hit(pool: ObjectPool, o: Object, player,
+                  flags: int = 1) -> None:
+    """$83:DFF9 hit reaction: knockback stun or the strong-hit shatter.
+
+    ``flags`` is the attacker's $2E word ($82880F returns it in A); the
+    player fireball carries 1 ($82:E41B).  Bit 4 ignores the hit; the
+    $0C02 mask is the strong-hit branch (fragments + state 8).
+    """
+    if flags & 0x04:
+        return
+    if o.hops == 0:            # $38 == 0: aux sound only
+        return
+    _spike_face(o, player, mirror=False)
+    if (o.move_dir & 0x03) != (o.target_x_fx & 0x03):
+        # $DFC2: the player crossed sides since the last probe -> flip,
+        # reset the animation and throw the three shards without a stun.
+        o.move_dir ^= 0x03
+        o.anim_id = 0
+        _spike_spawn_shards(pool, o)
+        return
+    if (flags & 0x0C02) == 0:
+        # $E057 ordinary hit.
+        if o.turn_flag == 0:
+            o.turn_flag = 1
+            if o.state < 4:
+                _spike_launch(o)
+            o.spike_saved_dir = o.move_dir
+            o.spike_saved_anim = o.anim_id
+        o.anim_id = ((o.hops + 1) << 1) & 0xFF
+        o.vx_fx = SPIKE_KNOCK_VX
+        o.spike_ax = SPIKE_KNOCK_AX
+        o.move_dir = (o.target_x_fx & 0x03) ^ 0x03
+        o.facing = 1 if (o.move_dir & 1) else -1
+        o.spike_pause = 0
+        _spike_knock_step(pool, o)
+        return
+    # Strong hit: count, freeze, spawn the shards, enter the falling state.
+    if not (flags & 0x02):
+        o.spike_hits = (o.spike_hits + 1) & 0xFF
+    o.turn_flag = 1
+    o.hops = 0
+    o.probe_timer = 0
+    o.hp = 1
+    _spike_spawn_shards(pool, o)
+    # $E224.
+    o.spike_ay = SPIKE_FALL_AY
+    o.vy_fx = SPIKE_FALL_VY
+    o.vx_fx = 0x0100
+    o.state = 8
+    o.anim_id = 0
+    o.move_dir = (o.move_dir & 0x03) | 0x04
+    o.spike_saved_dir = o.move_dir
+    o.phase = SPIKE_FALL_PHASE
+    o.hide_timer = 0
+    o.spike_saved_anim = 4
+    # $E078 / $E1CD tail (the $49 flag is already set, so $3D/$45 are not
+    # re-saved).
+    o.anim_id = 2
+    o.vx_fx = SPIKE_KNOCK_VX
+    o.spike_ax = SPIKE_KNOCK_AX
+    o.move_dir = (o.target_x_fx & 0x03) ^ 0x03
+    o.facing = 1 if (o.move_dir & 1) else -1
+    o.spike_pause = 0
+    _spike_knock_step(pool, o)
+
+
+def _spike_state0(o: Object) -> None:
+    """$83:E0C5: rise, brake at the top, rest phase 8 -> state 2."""
+    if o.spit_cd != 0:
+        o.phase = (o.phase - 1) & 0xFF
+        if o.phase != 0:
+            return
+        o.phase = 8
+        o.spit_cd = 0
+        o.hide_timer = 0
+        o.spike_ay = 8
+        o.vy_fx = 0
+        o.state = 2
+        o.anim_id = 6
+        return
+    if ((o.vy_fx & 0xFFFF) >> 8) & 0xFF:
+        o.hide_timer = (o.hide_timer + 1) & 0xFF
+        o.spike_ay = 8
+    o.y_fx -= o.vy_fx
+    if o.hide_timer == 0:
+        o.vy_fx = _s16(o.vy_fx + o.spike_ay)
+    else:
+        o.vy_fx = _s16(o.vy_fx - o.spike_ay)
+    if o.vy_fx == 0:
+        o.spit_cd = (o.spit_cd + 1) & 0xFF
+
+
+def _spike_state2(o: Object) -> None:
+    """$83:E114: mirror of state 0 (falls), rest phase 0x10 -> state 0."""
+    if o.spit_cd != 0:
+        o.phase = (o.phase - 1) & 0xFF
+        if o.phase != 0:
+            return
+        o.phase = 0x10
+        o.spit_cd = 0
+        o.hide_timer = 0
+        o.spike_ay = 8
+        o.vy_fx = 0
+        o.state = 0
+        o.anim_id = 0x0A
+        return
+    if ((o.vy_fx & 0xFFFF) >> 8) & 0xFF:
+        o.hide_timer = (o.hide_timer + 1) & 0xFF
+        o.spike_ay = 8
+    o.y_fx += o.vy_fx
+    if o.hide_timer == 0:
+        o.vy_fx = _s16(o.vy_fx + o.spike_ay)
+    else:
+        o.vy_fx = _s16(o.vy_fx - o.spike_ay)
+    if o.vy_fx == 0:
+        o.spit_cd = (o.spit_cd + 1) & 0xFF
+
+
+def _spike_state4(o: Object) -> None:
+    """$83:E258: decelerating flight; at vy 0 flip vertical bits -> 6."""
+    _spike_move_y(o)
+    _spike_move_x(o)
+    o.vy_fx = _s16(o.vy_fx - o.spike_ay)
+    if o.vy_fx != 0:
+        return
+    o.move_dir ^= 0x0C
+    o.state = 6
+    o.anim_id ^= 0x0C
+
+
+def _spike_state6(o: Object) -> None:
+    """$83:E281: accelerating return; toggle at the anchor pixel line."""
+    _spike_move_y(o)
+    _spike_move_x(o)
+    o.vy_fx = _s16(o.vy_fx + o.spike_ay)
+    ypix = (o.y_fx >> 8) & 0xFFFF
+    anchor = o.spike_anchor & 0xFFFF
+    if o.hide_timer == 0:
+        if anchor >= ypix:
+            return
+    else:
+        if anchor < ypix:
+            return
+    o.state = 4
+    o.hide_timer ^= 1
+    table = SPIKE_SPEED_TABLE[o.flags & 0x01]
+    o.vy_fx = table[o.hide_timer & 0x01]
+
+
+def _spike_state8(o: Object) -> None:
+    """$83:E2C3: post-hit fall, phase 0x18 alternating acceleration."""
+    _spike_move_y(o)
+    _spike_move_x(o)
+    if o.hide_timer != 0:
+        o.vy_fx = _s16(o.vy_fx + o.spike_ay)
+    else:
+        o.vy_fx = _s16(o.vy_fx - o.spike_ay)
+    o.phase = (o.phase - 1) & 0xFF
+    if o.phase != 0:
+        return
+    o.phase = 0x18
+    o.hide_timer ^= 1
+    if o.hide_timer == 0:
+        return
+    o.move_dir ^= 0x0C
+    o.anim_id ^= 0x04
+
+
+def _spike_update(pool: ObjectPool, o: Object, level, player) -> None:
+    """$83:E09B preamble + state dispatch for a $79 skull-ball."""
+    if o.probe_timer:
+        o.probe_timer -= 1
+        if o.probe_timer == 0:
+            _spike_face(o, player, mirror=True)
+            o.target_x_fx = o.move_dir & 0x03
+            o.probe_timer = 0x10
+            if (o.flags & 0xFF) != 2:
+                _spike_probe(o, level, player)
+    if o.turn_flag:
+        _spike_knock_step(pool, o)
+        return
+    if o.state == 0:
+        _spike_state0(o)
+    elif o.state == 2:
+        _spike_state2(o)
+    elif o.state == 4:
+        _spike_state4(o)
+    elif o.state == 6:
+        _spike_state6(o)
+    elif o.state == 8:
+        _spike_state8(o)
+
+
+def _spawn_spike(pool: ObjectPool, src, player=None) -> None:
+    """$83:DF75 init for a $79 room record."""
+    o = _alloc(pool)
+    if o is None:
+        return
+    _reset_object(o)
+    o.active = True
+    o.type = OBJECT_ENEMY
+    o.species = SPIKE_SPECIES
+    o.flags = src.flags
+    o.x_fx = float_to_fx(src.x)
+    o.y_fx = float_to_fx(src.y)
+    o.origin_x_fx = o.x_fx
+    o.origin_y_fx = o.y_fx
+    o.hp = 1
+    o.max_hp = 1
+    o.damage = 0
+    o.hops = 3                # $38
+    o.body_flags = 0x30       # $0A
+    o.spike_anchor = (o.y_fx >> 8) & 0xFFFF   # $39
+    o.spike_ay = 0x10         # $26
+    o.vy_fx = 0               # $22
+    o.vx_fx = 0
+    o.phase = 0x10            # $3B
+    o.attack_flag = 1         # $0B
+    o.probe_timer = 0x10      # $3E
+    o.anim_id = 0x0A          # $0D (init $80F81D with A = 0x0A)
+    o.move_dir = 0
+    o.target_x_fx = 0
+    o.hide_timer = 0
+    o.spit_cd = 0
+    o.turn_flag = 0
+    o.state = 0
+    _spike_face(o, player, mirror=True)
+    o.target_x_fx = o.move_dir & 0x03   # $3F
 
 
 PIT_CORE_SPECIES = 0x69
@@ -4705,6 +5133,10 @@ def objects_update(pool: ObjectPool, level, player) -> None:
                 # Authentic $83:A727 handler (docs/HANDS_65.md); the child
                 # bone state 8 is not ported yet.
                 _bonehands_update(pool, o, level, player)
+            elif o.species == SPIKE_SPECIES:
+                _spike_update(pool, o, level, player)
+            elif o.species == SPIKE_SHARD_SPECIES:
+                _spike_shard_update(pool, o, level, player)
             elif o.species == MIMIC_SPECIES:
                 _mimic_update(pool, o, level, player)
             else:
@@ -4802,8 +5234,10 @@ def objects_update(pool: ObjectPool, level, player) -> None:
             px = player.x
             py = player.y - 10.0
             if (abs(ox - px) < 14.0 and abs(oy - py) < 18.0 and
+                    o.species not in (SPIKE_SPECIES, SPIKE_SHARD_SPECIES) and
                     not (o.species == BONEHANDS_SPECIES and o.state == 0)):
-                # Hidden $65 arms (state 0) do not hurt the player.
+                # Hidden $65 arms (state 0) do not hurt the player; the $79
+                # row ($81:E9F2) is all zeros and the $7A shards are inert.
                 if player.dash_timer > 0:
                     o.hp = 0
                     o.active = False
@@ -4934,6 +5368,7 @@ def objects_check_projectiles(pool: ObjectPool, projectiles, player=None) -> Non
             elif o.type == OBJECT_ENEMY and \
                     (o.species == 0x67 or o.species == OGRE_SPECIES or
                      o.species == ZOMBIE_SPECIES or
+                     o.species == SPIKE_SPECIES or
                      o.state != 0 or
                      enemy_defs.get(o.species, o.flags) is not None):
                 # Ghouls and ogres are hittable in every state: the ROM's $05
@@ -4953,6 +5388,11 @@ def objects_check_projectiles(pool: ObjectPool, projectiles, player=None) -> Non
                 if hitboxes.boxes_overlap(px, py, hitboxes.FIREBALL_HALF,
                                           ox, oy, tgt_half):
                     p.active = False
+                    if o.species == SPIKE_SPECIES:
+                        # $83:DFF9 hit reaction: the fireball's $2E word
+                        # is 1 ($82:E41B), the ordinary knockback branch.
+                        _spike_on_hit(pool, o, player, flags=1)
+                        break
                     defn = enemy_defs.get(o.species, o.flags)
                     # An authored forms_damage row replaces the shot's
                     # own damage with the same ten columns and for_form

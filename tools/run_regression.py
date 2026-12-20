@@ -493,6 +493,16 @@ def main() -> int:
         check(bonehands_proc.returncode == 0,
               "bonehands: check failed\n" + bonehands_proc.stdout[-800:])
 
+        # ---- Species $79: the bouncing skull-ball and its $7A shards ----
+        skull_proc = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "check_skull79.py"),
+             "--binary", str(binary), "--assets", str(assets),
+             "--tmp", str(out)],
+            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, timeout=300)
+        check(skull_proc.returncode == 0,
+              "skull79: check failed\n" + skull_proc.stdout[-800:])
+
         # ---- Area 7: the $05 flame/darkness cycle ----
         dark_proc = subprocess.run(
             [sys.executable, str(ROOT / "tools" / "check_dark_room.py"),

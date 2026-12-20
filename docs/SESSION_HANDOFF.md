@@ -1631,3 +1631,18 @@ O port precisa da flag no save + destino condicional das portas. Registado em
 documentava o limite de 26 do trace antigo). Sem isso a área 9 (8 mãos + 21
 peças do Belth + controlador = 30) não cabia e o controlador não nascia.
 - Regressão completa: PASS (com check_bonehands).
+
+## F1 — `$79` skull-ball + `$7A` shards (2026-12-20)
+
+- `dcpy/object.py`: `_spawn_spike` (init `$83:DF75`: $38=3, $39=y,
+  $3B/$3E=0x10, $28=$E9E8 5x12, row `$E9F2` zeros), `_spike_update` ($E09B +
+  tabela `$E091` estados 0/2/4/6/8), `_spike_probe` ($E15D: caixa em
+  x, anchor-12; 52x80, `$03&4` -> 256x80; `$E18A` grava anchor-12), launch,
+  hit reaction `$DFF9` (`_spike_on_hit`), `$E1E2` knockback (`_spike_knock_step`),
+  `$7A` shards (`_spike_spawn_shards`/`_spike_shard_update`; tabelas
+  EA09/0F/15/1B/21). `objects_init(..., player=None)`; `game.py` passa
+  `game.player`. Contacto ignorado para `$79/$7A`; `$79` acertável em todos
+  os estados; fireball ($2E=1) dispara o ramo normal.
+- `SPECIES_KIND_MAP[0x79]="enemy"`, 35 registos retipados; handlers 32/80,
+  unknown 348. `tools/check_skull79.py` PASS; falta `$74` e arte.
+- Regressão completa após `$79`: ver `run_regression.py` (em curso).

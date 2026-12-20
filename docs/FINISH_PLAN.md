@@ -224,6 +224,11 @@ handlers 30/80, unknown 405). Abertos: variante B da área 41, `$7E`, arte.
 (estados 0/2/4/6, bins 6/56/96/120 → zonas da tabela `$DD1F`, suporte `$AA6F`),
 `check_bonehands.py` na regressão; 22 registos; handlers 31/80, unknown 383.
 Abertos: estado 8 (filho `$AA57`), arte, sons.
+**Feito (2026-12-20, 3):** `$79` portado — `_spawn_spike`/`_spike_update`
+(estados 0/2/4/6/8, sonda a 16 frames, lançamento, reacção de acerto normal
+/time forte, estilhaços `$7A`); `check_skull79.py` na regressão; 35 registos
+retipados; handlers 32/80, unknown 383 → 348. Abertos: arte, sons, cursor
+`$0F/$0E`; falta `$74` (2 registos).
 
 - Portar as 4 espécies com arte cozida das takes existentes (boneyard, dark
   catacombs) e um checker por espécie.

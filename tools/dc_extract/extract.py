@@ -849,6 +849,7 @@ SPECIES_KIND_MAP = {
     0x73: "enemy",   # the bat
     0x7D: "enemy",   # the catacomb zombie (docs/ZOMBIE_7D.md); handler ported
     0x65: "enemy",   # the boneyard skeletal arms (docs/HANDS_65.md); handler
+    0x79: "enemy",   # the bouncing skull-ball (docs/SKULL_79.md); handler ported
                      # ported (child state 8 pending)
 }
 
