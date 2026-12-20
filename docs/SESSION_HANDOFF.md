@@ -1667,3 +1667,12 @@ o census antigo mostrava 16), init (HP 32, row `$EA9C`, spawna `$76/$77` em
 reposição dos filhos), resumo dos 18 handlers e filhos `$75/$76/$77/$78/$39`
 com endereços. Próximo: `$EF53/$EF60/$EFAC/$EFD7/$F002`, `$EB29`, filhos;
 cursor de animação `$0E/$0F` é o principal obstáculo de fidelidade.
+
+## F1 — lock da arena do poço (2026-12-20)
+
+`dcpy/game.py::game_check_transitions`: enquanto `pool.pit_fight` está activo
+(área 8) as transições ficam fechadas — a porta 8→7 é a entrada do poço e só
+reabre quando o guião de saída limpa `pit_fight`; a arena do Belth (área 9)
+não tem transições/gate. `tools/check_pit_boss.py` ganhou `lock_pass()` (fake
+Game: 8→7 bloqueada com pit_fight, aberta sem, boss_alive também bloqueia) e
+continua PASS. Regressão completa a correr depois disto.

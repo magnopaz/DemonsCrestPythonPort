@@ -42,8 +42,14 @@ jogador no frame 1. Sem ela a área 8 é jogável e a única saída é `8→7`
 **Implementado nesta sessão:** o trigger do `$69` (`player.x < 128` ou
 `player.y >= 568`), a subida do `$6B` pela tabela medida (700→209 em ~1350
 frames + bob 187..216), os três no pool com render na posição viva, e
-`tools/check_pit_boss.py` na regressão. **Falta:** a AI dos 11 `$6C`, o
-dano/HP/morte do corpo, a arte e o “lock” da arena enquanto o boss está vivo.
+`tools/check_pit_boss.py` na regressão. **Lock da arena (2026-12-20):**
+`game_check_transitions` (dcpy/game.py) fecha as transições enquanto
+`pool.pit_fight` estiver activo (a porta 8→7 é a entrada do poço e só
+reabre depois do guião de saída limpar `pit_fight`); `check_pit_boss.py`
+ganhou `lock_pass()` a afirmar isso e o lock de `boss_alive`. A área 9 do
+Belth não tem transições nem gate (`gate_next_area=-1`), por isso já está
+estruturalmente fechada. **Falta:** a AI dos 11 `$6C`, o dano/HP/morte do
+corpo e a arte.
 
 ## 3. Handlers (ROM)
 

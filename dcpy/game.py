@@ -973,7 +973,13 @@ def game_check_transitions(game: Game) -> None:
         game.objects.boss_alive = False
         game.objects.boss_defeated = True
     player = game.player
-    if not game.objects.boss_alive:
+    # Arena lock while a boss is alive: besides OBJECT_BOSS fights (the pool's
+    # boss_alive flag) the pit of Ovununu (area 8) has no OBJECT_BOSS record --
+    # its fight flag is $1DEA (pool.pit_fight) and the only exit (8->7) is the
+    # entry door the player just walked through; it stays shut until the
+    # twelve-step exit sequence clears pit_fight (docs/PIT_BOSS.md 2/7.14).
+    pit_lock = game.level.area_id == 8 and game.objects.pit_fight
+    if not game.objects.boss_alive and not pit_lock:
         for tr in game.level.transitions:
             if tr.next_area < 0 or tr.next_area >= 113 or \
                     tr.next_area == game.level.area_id:

@@ -64,8 +64,9 @@ As salas com mais placeholders: 26 (42), 30 (25), 29 (24), 25 (21),
 
 - **Somulo** (`$33`, área 0): guião medido, ok.
 - **Belth** (`$68`, área 9): máquina da ROM portada; falta arte.
-- **Poço** (`$69/$6B/$6C`, área 8): abertura, olhos e fecho portados; falta
-  arte, lock da arena; `sub 4` mantém a tabela medida (2 px de erro).
+- **Poço** (`$69/$6B/$6C`, área 8): abertura, olhos, fecho e lock da arena
+  (8→7 fechada durante `pit_fight`) portados; falta arte; `sub 4` mantém a
+  tabela medida (2 px de erro). Belth (área 9) não tem transições nem gate.
 - **Arma** (`$A5`, áreas 3/23/36/67): estados 0–14 e 24 da ROM; faltam 16–22
   e o chooser (`$809D8E` por descodificar).
 - **Hippogriff** (`$09`, áreas 1/20/37/73): AI manual; as três variantes de

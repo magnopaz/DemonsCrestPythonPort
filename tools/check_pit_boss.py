@@ -93,6 +93,46 @@ def parse_args() -> argparse.Namespace:
     return ap.parse_args()
 
 
+def lock_pass() -> list[str]:
+    """The arena lock: 8->7 is shut while pool.pit_fight is set."""
+    sys.path.insert(0, str(ROOT))
+    from types import SimpleNamespace
+    import dcpy.game as G
+
+    errors: list[str] = []
+    calls: list[tuple[int, int]] = []
+    old = G.game_begin_transition
+    G.game_begin_transition = lambda game, area, spawn: calls.append(
+        (area, spawn))
+    try:
+        def mk(pit: bool, boss: bool = False):
+            tr = SimpleNamespace(next_area=7, spawn_id=0, pad_mask=255,
+                                 x=32, y=664, half_w=12, half_h=16)
+            return SimpleNamespace(
+                campaign_mode=True,
+                objects=SimpleNamespace(boss_alive=boss, boss_present=boss,
+                                        boss_defeated=False, pit_fight=pit),
+                player=SimpleNamespace(x=32, y=664),
+                level=SimpleNamespace(area_id=AREA, transitions=[tr],
+                                      gate_next_area=-1, world_w=256),
+                input=SimpleNamespace(up=True, down=False, left=False,
+                                      right=False))
+        G.game_check_transitions(mk(True))
+        if calls:
+            errors.append("pit lock: the 8->7 door opened during pit_fight")
+        calls.clear()
+        G.game_check_transitions(mk(False))
+        if calls != [(7, 0)]:
+            errors.append("pit lock: the 8->7 door stays shut after the fight")
+        calls.clear()
+        G.game_check_transitions(mk(True, boss=True))
+        if calls:
+            errors.append("boss lock: a transition opened while boss_alive")
+    finally:
+        G.game_begin_transition = old
+    return errors
+
+
 def main() -> int:
     args = parse_args()
     if not args.binary.is_file():
@@ -338,6 +378,8 @@ def main() -> int:
             errors.append(f"eye {flag} does not come back down after its peak "
                           f"(peak y {peak_y:.1f} at frame {peak_frame})")
 
+    errors.extend(lock_pass())
+
     if errors:
         print("pit boss: FAIL")
         for error in errors:
@@ -347,7 +389,7 @@ def main() -> int:
           "climbs 700->~209 and bobs; the ten $6C eyes park on their measured "
           "x and follow within 4 px of the take; the four launched eyes run "
           "the launch/return machine and come back to the park; the core eye "
-          "rides the body)")
+          "rides the body; arena lock shuts 8->7 while pit_fight)")
     return 0
 
 
