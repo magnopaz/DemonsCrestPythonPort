@@ -102,8 +102,47 @@ em 16 estados; `$05=$20/$22/$24` existem.)
 - `$EF1D`: `$3F=3`, `$40=$2A`; loop 3x spawn species `$78` com `$38 =
   $40++`; `$40` começa em `$2A`.
 - `$EF3E`: guarda `$31` em `$45`; soma `$EAF9[$09&2]` (offset x).
-- `$EF53`/`$EF60`/`$EFAC`/`$EFD7`/`$F002`: por desassemblar (chamados em
-  quase todos os estados; `$EFD7` é chamado ao aterrar e antes do estado 36).
+- `$EF3E`: guarda a palavra x (`$31`) em `$45`; `$09 & 2` -> X=0/2; soma
+  `$81:EAF9[X]` (word: `0x0000` / `0x0004`?) a `$31` se... (rep #$21 = 16-bit
+  com carry) — `$EF53` restaura `$31 = $45`.
+- `$EF60`: efeito de barra/HP: `$4D >> 3` carry -> escreve 0x000F em
+  `$0000/$0002/$0004` e chama `$80A18D` com Y do chamador; senão limpa
+  `$36 & 0x7F`, calcula X = max(0, 8 - $36), põe `$36 |= 0x80`, mesmos
+  argumentos; é o piscar/escurecer do sprite durante o hit.
+- `$EFAC`: chamado com Y=$0400; regra de HP (`$36 < 8` -> ...), usa `$00 & 8`
+  e `$4D` para decidir.
+- `$EF1D`: `$3F=3`, `$40=0x2A`; ciclo 3x: `spawn $78` via `$82877B` com
+  `$38 = $40` e `$40++`.
+- `$EFD7` e `$F002`: não lidos ainda (chamados no aterrar e no `$EED2`).
+- `$EED2` detalhado: `jsr $EF3E`; `jsr $F002`; `X = ($3E & 0x0F)*2`;
+  `$43 = word[$81:EA D7 + X]` (ponteiro para tabela de 3 bytes);
+  `rng=$BC904B`; `Y = 0` (`<0x20`), 1 (`0x20..0x5F`), 2 (`0x60..0x9F`),
+  3 (`>=0xA0`); lê byte `($43),Y`; se igual a `$47`: `$38 = valor`,
+  `inc $39`; se `$39 >= 3` repete; senão `$39=0`, `$38=valor`, `$47=valor`;
+  `jsr $EF53`.
+
+### Tabelas do `$74` (bank `$81`, dumpadas)
+
+- `$EA70`: words de `$28` (box) por `$38*2`: `02f0`? (bytes do dump inicial
+  acima; confirmar alinhamento) — o census mostra `$28=$EA8C` para o estado
+  base e os estados 4/6/16/18 carregam `$EA70[$38*2]`.
+- `$EA8C` box base, `$EA9C` row de dano, `$EA7C` `$2A`, `$EA80` `$2A`
+  alternativo (estados 14/24), `$EA90` `$28` do estado 20, `$EAFD` words
+  `$20` por `$3E`, `$EAD7` ponteiros de tabela RNG, `$EAF9` offset x.
+
+### Filho `$75` (projéctil de gelo/estilhaço; 11 ids `$38`)
+
+Init `$83:F01D`: `$03==1` -> `$F088` (spawna outro `$75` copiando `$38/$09`);
+senão `X = $03 >> 1`, `$08 = byte $0D30[X]`; se `$38 < 0x12`: `$0A=$20` e
+`$09 ^= 3` quando `$38 & 1`; `$809B53`; depois `X = $38*2`:
+`$26=$0040`; `$22 = word $EB63[X]`; `$20 = word $EB35[X]`; `$38=0`;
+se `$03 != 2`: `rng=$BC904B & 3`, anim `id*2`; senão `$22 += word
+$EB93[$3A*2]` e anim `$39`; `jsl $80F81D`.
+Update `$83:F0EE`: se `$03 & 1` -> `$F0AC` (spawner: contador `$3A/$3B/$38`
+até `$38==0x11`, chama `$F089` que cria `$75` com `$38` corrente); senão
+anim tick `$80F83D`, `$0C=0`, `$38` cicla 0..4 (no 4 põe `$0C=$80`),
+`inc $38`, `jsl $808D03` (gravidade/queda), `$808C83` ou `$808C87` conforme
+`$09 & 1`. Secundário `$F0A5`: `jsl $82873D`. Aux `$F09E`: `jsl $828777`.
 
 ## Filhos / projéteis (spawns dinâmicos)
 
