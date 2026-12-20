@@ -1657,3 +1657,13 @@ contracto das 6 portas do estágio II (`pad_mask 8`, portas interiores da 4
 por sala. **Único bloqueio actual:** `area 9: 1 in-world unknown $74@(1984,384)`
 (+ o mesmo registo na área 64). Correr com `DISPLAY=:99 .venv/bin/python
 tools/check_stage.py`.
+
+## F1 — `$74` análise aberta (2026-12-20)
+
+`docs/BOSS_74.md`: entradas (`init $E715`, `update $E94B`, secundário `$E8DF`,
+aux `$E77A`), tabela de 18 estados `$E95A` (afinal existem `$05=$20/$22/$24`,
+o census antigo mostrava 16), init (HP 32, row `$EA9C`, spawna `$76/$77` em
+`$1DD0/$1DD2`), secundário (hit scan `$828A33`, `$36 ^=$80` por 0x28 frames,
+reposição dos filhos), resumo dos 18 handlers e filhos `$75/$76/$77/$78/$39`
+com endereços. Próximo: `$EF53/$EF60/$EFAC/$EFD7/$F002`, `$EB29`, filhos;
+cursor de animação `$0E/$0F` é o principal obstáculo de fidelidade.

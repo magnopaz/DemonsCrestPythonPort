@@ -1,0 +1,136 @@
+# Species `$74` — boss de 18 estados (análise aberta, 2026-12-20)
+
+Registos: **2** — área **9** (1984,384) e área **64** (mesma posição), ambos
+flags `$80`. É o único bloqueio restante do `tools/check_stage.py` para o
+estágio II. É um boss estático com dois filhos persistentes (`$76`, `$77`) e
+projéteis/efeitos dinâmicos (`$75`, `$78`, `$39`).
+
+Todo o código em bank `$83`; dados em bank `$81`. Endereços ainda não portados
+— esta nota regista só o que foi lido do disasm.
+
+## Entradas
+
+| entrada | endereço | nota |
+|---|---|---|
+| init | `$83:E715` | ver abaixo |
+| update | `$83:E94B` | `lda $42` -> `jsl $80F83D` só se `$42==0`; `jmp ($E95A,X)` |
+| secundário | `$83:E8DF` | hit scan + invuln + repõe posição dos filhos |
+| aux | `$83:E77A` | sub-tabela `$E781` (8 entradas: `E78F E7C3 E7CC E7E7 E80D E88E E8C9 E8E2`) |
+
+Tabela de estados `$E95A` (18 words, `X=$05`):
+`E980 E9EC EB88 EB88 EC5B ED5D EDB2 EE7B EB88 EB88 EC69 ED53 EDD1 EE0C
+EE32 EB4B EB29 EA7F EAF1` para `$05` = 0,2,...,36. (O census antigo parava
+em 16 estados; `$05=$20/$22/$24` existem.)
+
+## Init `$83:E715`
+
+`SEP #$10`; `$0A=$20`; `TDC; STA $1DD4`; `inc $42`; `$08 = WRAM $0D5A`;
+`$2A=$EA7C`; `$28=$EA8C`; `inc $07` ×2; `$36=$20` (**HP 32**); `$26=$40`
+(ay); `$24=$0010` (ax); `$2E=$EA9C` (row de dano
+`[1,1,0,1,3,1,1,0,3,1]`); spawn `$76` -> X guardado em WRAM `$1DD0`; spawn
+`$77` -> `$1DD2`; anim 0 reset; `$809E63` (encara o jogador); copia `$09`
+(word, inclui `$0A`) para os dois filhos.
+
+## Secundário `$83:E8DF`
+
+- `$00 & $40` -> salta o hit scan.
+- `jsl $828A33` (scan de projéteis do jogador, variante que devolve flags em
+  A); se carry e `A & $0084 == 0` e `$48 == 0`: `$48=1`, `$4D=0x28`,
+  `$36 ^= $80`. Enquanto `$48 != 0`: `jsr $EF60` com `Y=$0400`, dec `$4D`;
+  a 0: `$48=0`, `$36 &= $7F`.
+- `jsl $80A0F4`, `jsl $80A2AB` (helpers de desenho/animação do motor),
+  copia `$31/$34` (palavras de x/y) **menos 1** para `$31/$34` dos filhos
+  `$1DD0`/`$1DD2`, e `jsr $EFAC` com `Y=$0400`.
+- `$36` alterna o bit 7 durante 40 frames (provável piscar/imunidade de
+  acerto; confirmar com take).
+
+## Update/estados — esqueleto lido
+
+- **0 `E980`**: guarda de ecrã `$008D < $80`, `$09EA >= 4`, flag `$1DCE`
+  (armado uma vez: `$103D=4`, `$09F8=4`, `$09F9=0`, inc `$1DCE`), sonda
+  `$EAAB`; no acerto `$09F9=2`. Incrementa o contador global `$00C0`; a partir
+  de `>= $06FE` arranca a luta: `$49 = $00C4`, `$00 |= $40`, estado **2**,
+  `$39=2`, `$3C=$0A`, `$3F=$F0`, `$102C=$FF`, `$40=0`, som `$73`.
+- **2 `E9EC`**: dec `$3F`; a 0 repõe `$14`, `$102C=$FF`, estado **34**
+  (`$EA7F`), `$2A=$EA88`, `$22=$087C`, `$20=$0175`, spawn `$75` (flags
+  `$0175`), copia `$09` para o filho. Enquanto decorre `$3F`: dec `$39`;
+  a 0 repõe 2, ajusta `$00C4` por `$49` e `$38`, troca `$38 ^= 1`; dec `$3C`;
+  a 0 `$3C=5`, spawn `$75` em (pixel x `$07B0`, y `$0160`), `$09` do pai,
+  `$38 = $3D`, `inc $3D` (volta a 0 ao bit 8); no fim `$33 -= $20` (y -32 px).
+- **4/6/16/18 `EB88`**: sincroniza com o filho `$1DD0` (incrementa `$39`
+  dele, põe `$05=$12`), alterna `$38` (0/1) com contadores `$3A/$3B/$3C`,
+  sondas `$EAAF`/`$EABB`, escolhe `$05` por `$EABF[$38*2]`, `$28` por
+  `$EA70[$38*2]`, anim `$EACB[$38*2]`, `inc $38` do filho `$1DD2`.
+- **8 `EC5B`**: `$20=$0400`, estado **14** (`$ED5D`).
+- **10 `ED5D`**: cursor de animação `$0F`: `04/$0E==1` -> som `$76`;
+  `<4` -> `$21=1` + `$808BED`; `>=4` -> `jsr $EF3E`, sonda `$EAAF`/`$EABB`,
+  som/transição via `$EECB`/`$EF53`.
+- **12 `EDB2`**: alterna `$3E` 0/1 por RNG (`$BC904B & $F0 >= $A0`), estado
+  **24** (`$EDD1`).
+- **14 `EE7B`**: `$2A=$EA80`, `$808CBF`, quando `$0F==6` -> estado **26**
+  (`$EE0C`); `$EE0C` ao aterrar: `jsr $EFD7`, estado **28**, som `$23`,
+  `$3F=2`, `$38=0`, `$49=$00C4`.
+- **20 `EC69`**: usa cursor `$0E/$0F` (`$16`/`$14`): com `$0E==$7F` face ao
+  jogador, `$4C=1`, `inc $3A` do filho `$1DD0`, som `$75`, `$28=$EA90`,
+  `jsr $EF1D`; depois `dec $4C`; a 0 `$4C=3`, spawn `$B839` (species `$39`,
+  flags `$B8`) e posiciona; `$808BED`; se carry -> `$ED44`; senão
+  `$808B90`, `jsr $EF3E`, sonda `$EABB`.
+- **22 `ED53`**: dec `$3F`; a 0 `jsr $EECB` (estado 4).
+- **24 `EDD1`**: `$2A=$EA80`, `$808CBF`; `$0F==6` -> estado **26** com
+  `$34 -= 8` (pixel y), `$22=$06ED`, `$20=$EAFD[$3E]`, `$28=$EA8C`.
+- **26 `EE0C`**, **28 `EE32`**: `$EE32` usa cursor `$1C`/`$0E==1`: `$49` ->
+  `$00C4`, `$2A=$EA7C`, `$34 -= $0C`, `jsr $EECB`; senão dec `$3F` -> 0:
+  ajusta `$00C4` por `$38` e estado **32**.
+- **30 `EB4B`**: cursor `$0F==$0E`: `$37=$12`, `jsl $80BD5B`; limpa
+  `$102C/$09F8/$1DCE`; `$00 ^= $40`; `$38=1`; `$38` do filho `$1DD0=1`,
+  `inc $39` do filho, `$05=$12` do filho, `$3A=2`, `jsl $83EBC3`.
+- **32 `EB29`**: (por reler) continuação do ciclo de posicionamento.
+- **34 `EA7F`**: boss em voo/queda: `$3F` countdown; a 0 `$42=0`, `$38 ^=1`,
+  `$39=$40`, inc `$38` filho `$1DD2`, inc `$39` filho `$1DD0`, `$05=$1E`
+  no filho `$1DD0`, anim 2; `$23 < 0` -> `$808CBF`, ao tocar: som `$23`,
+  `jsr $EFD7`, estado **36**, `$3F=$1E`, `$39=4`; `jsr $808D03`; `$39`
+  dec e por bit 3 ajusta `$00C4 +/-4`, `$38 ^=1`.
+- **36 `EAF1`**: dec `$3F`; a 0 estado **32** + `$2A=$EA7C` + `$00C4=$49`;
+  `$39` dec; a 0 estado **4**.
+
+## Helpers
+
+- `$EECB`: `lda #4; sta $05; rts` (estado 4).
+- `$EED2`: `jsr $EF3E`; `jsr $F002`; escolhe ponteiro `$EA D7 + ($3E & $F)*2`
+  em `$43`; RNG `$BC904B`; selecciona tabela `$43` (3 blocos), compara com
+  `$47`/`$38`/`$39`; `$EF53`.
+- `$EF1D`: `$3F=3`, `$40=$2A`; loop 3x spawn species `$78` com `$38 =
+  $40++`; `$40` começa em `$2A`.
+- `$EF3E`: guarda `$31` em `$45`; soma `$EAF9[$09&2]` (offset x).
+- `$EF53`/`$EF60`/`$EFAC`/`$EFD7`/`$F002`: por desassemblar (chamados em
+  quase todos os estados; `$EFD7` é chamado ao aterrar e antes do estado 36).
+
+## Filhos / projéteis (spawns dinâmicos)
+
+| espécie | init | update | secundário | aux |
+|---|---|---|---|---|
+| `$75` | `83:F01D` | `83:F0EE` | `83:F0A5` | `83:F09E` |
+| `$76` | `83:F125` | `83:F2D8` | `83:F151` | `83:F173` |
+| `$77` | `83:F3CD` | `83:F486` | `83:F3F1` | `83:F406` |
+| `$39` | `85:AE83` | `85:AEC0` | `85:AEB9` | `85:AEBA` |
+
+`$76`/`$77` são os dois objectos filhos persistentes em `$1DD0/$1DD2`; `$75`
+e `$78` são spawns temporários do pai; `$39` nasce no estado 20. Todos
+precisam de leitura própria antes de uma porta fiel.
+
+## Plano de port (por fazer)
+
+1. Desassemblar as rotinas auxiliares `$EF53/$EF60/$EFAC/$EFD7/$F002` e os
+   handlers `$EB29`, `$F0EE`, `$F2D8`, `$F486`, `$AEC0`.
+2. Decidir o modelo de cursor de animação `$0E/$0F` do `$74` (vários estados
+   ramificam por valores exactos `0E/0F/14/16/1C`). O port não corre scripts
+   de animação em bank `$7F`; para `$74` é preciso ou extrair esses scripts ou
+   tabelar os tempos por estado.
+3. Extrair as tabelas `$EA70..$EB29` (estados, ponteiros de box, anim ids,
+   offsets, tabela RNG `$EAD7`) para `assets/generated`/constantes.
+4. Implementar `_spawn_boss74`/`_boss74_update`/secundário/aux e os filhos
+   `$75/$76/$77/$78/$39`; checker `tools/check_boss74.py` com unidade +
+   área 9 (o registo está fora do alcance normal do jogador; usar fake
+   player/level e `DC_START_X/Y`).
+5. Retype `0x74 -> "enemy"` (2 registos), `SPECIES_KIND_MAP[0x74]`,
+   `tools/check_stage.py` passa a verde, e só então fechar F1 (arte, locks).
