@@ -285,3 +285,18 @@ secundário `$F3F1` põe bit 0x08 com `$1DD6`; aux `$F406`: quando
 `$39=$EC39[r]`, `$09=$EC3E[r] ^ (3 se $0A&$40)`, `$0A` do pai, x deslocado por
 `$EC43[r]` (negado se bit `$40`), `$1DD8=0x0A`, e liberta o `$77`).
 `pool.boss74_1dd8/1ddb` novos. `tools/check_bullet77.py` PASS.
+
+
+### `$76` (filho persistente principal) — **port parcial (2026-12-20)**
+
+`dcpy/object.py`: `B76_SPECIES`, `_spawn_b76` (init `$F125`: `$0A=$20`,
+`$26=$40`, anim `$0D5B`≈0x0C em área 9, `$28=$EBB5`, `$2A=$EBB1`,
+`parent_obj`, `hp=0` por não ser acertável), `_b76_update` (update `$F2D8`:
+espelho `$F3A6` nos estados 16/18 copia `$05/$0D` do pai e limpa `$39`;
+transições `$F331` 20→22 anim8/`$EBBD`, `$F31B` 26→28 anim6/`$EBBD`,
+`$F383` 24→12 anim 0x0E/`$EBBD`; secundário `$F151` com `$1DD6` limpa
+`substate/anim`). `o.anim_table` ($28) novo; `$77` agora com `hp=max_hp=0`
+(poll $36=0). **Pendente no `$76`**: aux `$F173` (contagem `$1DD8`, rajada de
+5 `$75` com tabelas `$EB9F/$EC19/$EC0D/$EC15`, `$808CBF`/`$808BED`,
+`$1DD7`) e selecção de `$28` pelo cursor `$0F` (sem scripts `$7F`).
+`tools/check_bullet76.py` PASS.

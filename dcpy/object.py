@@ -211,6 +211,7 @@ class Object:
         self.spike_pause = 0       # E1E2 $0F/$0E restore wait (approx.)
         self.parent_obj = None     # $1DD0/$1DD2/$1DD4 parent slot link
         self.anim_ptr = 0          # $2A animation pointer/table word
+        self.anim_table = 0        # $28 animation table word
 
 
 class ObjectPool:
@@ -383,6 +384,7 @@ def _reset_object(o: Object) -> None:
     o.spike_pause = 0
     o.parent_obj = None
     o.anim_ptr = 0
+    o.anim_table = 0
 
 
 def _alloc(pool: ObjectPool):
@@ -3098,8 +3100,8 @@ def _spawn_b77(pool: ObjectPool, parent) -> Object | None:
     o.x_fx = (parent.x_fx >> 8) << 8
     o.y_fx = (parent.y_fx >> 8) << 8
     o.parent_obj = parent
-    o.hp = 1
-    o.max_hp = 1
+    o.hp = 0                             # $36 unset: visual child
+    o.max_hp = 0
     o.damage = 0
     o.body_flags = 0x20                  # $0A = $20
     o.ay = 0x0040                        # $26 = $40
@@ -3146,6 +3148,80 @@ def _b77_update(pool: ObjectPool, o: Object, level, player) -> None:
     if pool.boss74_1dd6:
         o.body_flags |= 0x08              # secondary F3F1 flag bit
     _b77_aux(pool, o, parent)
+    o.timer += 1
+
+
+# --------------------------------------------------------------------------
+# Species $76 - the $74 boss's persistent first child (init $83:F125,
+# update $83:F2D8, secondary $83:F151, aux $83:F173).  The full visual state
+# machine is mostly animation-table selection ($81:EBB5/$EBB9/$EBBD/$EBC1/
+# $EBD1/$EC0D by the animation cursor $0F); the gameplay-relevant part is the
+# mirror state 16/18 ($F3A6), which copies the parent's $05 and $0D, and the
+# $F331/$F31B/$F383 state transitions (20->22, 26->28, 24->12) with $39=0.
+# Aux $F173 (the $1DD8 countdown that launches $75 volleys) is NOT ported
+# here; see docs/BOSS_74.md.
+# --------------------------------------------------------------------------
+B76_SPECIES = 0x76
+B76_INIT_ANIM = 0x0C                # WRAM $0D5B in area 9
+
+
+def _spawn_b76(pool: ObjectPool, parent) -> Object | None:
+    """$74 init spawn: raw slot at the parent pixel, then init $F125."""
+    o = _alloc(pool)
+    if o is None:
+        return None
+    _reset_object(o)
+    o.active = True
+    o.type = OBJECT_ENEMY
+    o.species = B76_SPECIES
+    o.flags = 0
+    o.x_fx = (parent.x_fx >> 8) << 8
+    o.y_fx = (parent.y_fx >> 8) << 8
+    o.parent_obj = parent
+    o.hp = 0                             # $36 unset: visual child
+    o.max_hp = 0
+    o.damage = 0
+    o.body_flags = 0x20                  # $0A = $20
+    o.ay = 0x0040                        # $26 = $40
+    o.anim_id = B76_INIT_ANIM            # $0D5B -> $08
+    o.anim_table = 0xEBB5                # $28
+    o.anim_ptr = 0xEBB1                  # $2A
+    o.state = 0                          # $05
+    o.substate = 0                       # $06
+    o.bounce_fx = 0                      # $39
+    return o
+
+
+def _b76_update(pool: ObjectPool, o: Object, level, player) -> None:
+    """$83:F2D8 update (mirror/transitions; aux $F173 pending)."""
+    parent = o.parent_obj
+    st = o.state
+    if st in (0x10, 0x12):               # $F3A6 mirror parent state+anim
+        o.anim_table = 0xEBB5
+        o.bounce_fx = 0
+        if parent is not None:
+            o.state = parent.state & 0xFF
+            o.anim_id = parent.anim_id & 0xFF
+    elif st == 0x14:                     # $F331 -> state 22, anim 8
+        o.bounce_fx = 0
+        o.state = 0x16
+        o.anim_id = 0x08
+        o.anim_table = 0xEBBD
+        o.anim_ptr = 0xEBB1
+    elif st == 0x1A:                     # $F31B -> state 28, anim 6
+        o.bounce_fx = 0
+        o.state = 0x1C
+        o.anim_id = 0x06
+        o.anim_table = 0xEBBD
+    elif st == 0x18:                     # $F383 -> state 12, anim 0x0E
+        o.bounce_fx = 0
+        o.state = 0x0C
+        o.anim_id = 0x0E
+        o.anim_table = 0xEBBD
+    # Secondary $F151: $1DD6 != 0 resets substate/animation.
+    if pool.boss74_1dd6:
+        o.substate = 0
+        o.anim_id = 0
     o.timer += 1
 
 
@@ -5493,6 +5569,8 @@ def objects_update(pool: ObjectPool, level, player) -> None:
                 _b39_update(pool, o, level, player)
             elif o.species == B77_SPECIES:
                 _b77_update(pool, o, level, player)
+            elif o.species == B76_SPECIES:
+                _b76_update(pool, o, level, player)
             elif o.species == MIMIC_SPECIES:
                 _mimic_update(pool, o, level, player)
             else:

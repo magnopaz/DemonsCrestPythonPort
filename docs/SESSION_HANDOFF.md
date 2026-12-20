@@ -1710,3 +1710,10 @@ o `$74` (e filhos `$76/$77/$78/$39`) para o usar.
 `B75_VX/VY` agora com 23 words (índices 0x12..0x16 corrigidos), `$77`
 (`_spawn_b77`, `_b77_update`, `B77_*`, `pool.boss74_1dd8/1ddb`) e
 `tools/check_bullet77.py` PASS na regressão. Falta `$76` e o `$74`.
+
+## F1 — `$76` parcial (2026-12-20)
+
+`dcpy/object.py`: `B76_*`, `_spawn_b76`, `_b76_update` (espelho 16/18,
+transições 20→22/26→28/24→12, secundário `$1DD6`), `anim_table` ($28),
+`$77` hp=0; `tools/check_bullet76.py` PASS na regressão. Pendente: aux
+`$F173` ($1DD8/$75 volley) e cursor de animação do `$76`; depois o `$74`.
