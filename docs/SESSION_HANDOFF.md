@@ -1676,3 +1676,11 @@ reabre quando o guião de saída limpa `pit_fight`; a arena do Belth (área 9)
 não tem transições/gate. `tools/check_pit_boss.py` ganhou `lock_pass()` (fake
 Game: 8→7 bloqueada com pit_fight, aberta sem, boss_alive também bloqueia) e
 continua PASS. Regressão completa PASS (commit `a47068a`).
+
+## F1 — `$74` medido ao vivo na take do boneyard (2026-12-20)
+
+Replay build-trace da take do boneyard (g10500..g14075, passo 25): `$74` no
+slot 8, `$76`/`$77` nos slots 9/10 (posições pai-1/pai-2); estado 0 parado em
+(1984,384) até g13675; estado 2 sobe 384->354; estados 34/36/30 com saltos
+(vy `$073C`/`$FB3C`...); `$76` acompanha com estado 12/28; `$75` e `$39` enchem
+o pool. Dados em `docs/BOSS_74.md` §"Medição ao vivo". Falta poll g14075..23000.

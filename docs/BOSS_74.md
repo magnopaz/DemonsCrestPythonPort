@@ -173,3 +173,29 @@ precisam de leitura própria antes de uma porta fiel.
    player/level e `DC_START_X/Y`).
 5. Retype `0x74 -> "enemy"` (2 registos), `SPECIES_KIND_MAP[0x74]`,
    `tools/check_stage.py` passa a verde, e só então fechar F1 (arte, locks).
+
+
+## Medição ao vivo na take do boneyard (2026-12-20)
+
+Replay da take `rec_stage2_trace/..._boneyard` no build-trace, poll dos 41
+slots + `$1DD0/$1DD2` (passo 25; `/tmp/poll74.csv`, amostras g10500..g14075
+antes do timeout do poll). O `$74` está no **slot 8**, os filhos `$76`/`$77`
+nos **slots 9/10**; `$76` fica em (x-1, y-1) do pai e `$77` em (x-2, y-2) em
+todas as amostras.
+
+| gframe | `$74` estado | y | vy | filhos | nota |
+|---|---|---|---|---|---|
+| 13525..13675 | 0 | 384.00 | 0 | `$76` 0, `$77` 0 | parado; `$42=1`, `$3C=3`, `$10` decresce (0x24->0xCB) |
+| 13700..13925 | 2 | 382.25 -> 354.12 | 0 | `$76` 0, `$77` 0 | sobe ~0.28 px/frame; `$38` alterna 0/1, `$39` 2/1, `$3C=1`, `$3F` decresce (`$E2`->`$01`), `$49=0xA0` |
+| 13950..14000 | 34 | 315.45 -> 218.06 -> 262.20 | `$073C`, `$017C`, `$FB3C` | `$76` 12, `$77` 0 | salto/queda: `$38` 3/2, `$39` 59/36/11, `$3C=1`, `$3D=6` |
+| 14025..14075 | 36 -> 30 | 323.02 -> 314.52 | `$FEC0`, `$FF00` | `$76` 12 -> 28, `$77` 0 | `$3F=0x10` no 36; no 30 `$38=3`, `$39=2`, `$3C=1`, `$3D=6` |
+
+Durante a janela aparecem muitos `$75` (até 0x24F/0xFA00 de velocidade, y a
+descer de ~485) e dezenas de `$39` no pool (x 691/1465..1504, y 240..382) —
+os spawns do estado 0/2 e do estado 20 enchem os slots livres. O registo `$74`
+só aparece no pool a partir de g13525 (o resto do início da sala está fora
+desta janela de poll; o census de slots precisa de ser repetido com `--from`).
+
+O poll completo (g14075..g23000, que inclui as mortes do jogador em (1905,332)
+e (1952,332)) ainda não foi feito: o replay até g10500 levou ~175 s; guardar
+um save no g14000 com `tools/audio/save_from_take.py` tornaria o resto rápido.
