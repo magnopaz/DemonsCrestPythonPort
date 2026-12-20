@@ -30,7 +30,7 @@ def fake_level():
 def parent(state=4, anim=6):
     return SimpleNamespace(x_fx=1900 * 256, y_fx=314 * 256,
                            body_flags=0x20, move_dir=2, anim_id=anim,
-                           state=state, attack_flag=0, burst=0)
+                           state=state, saved_state=0, burst=0)
 
 
 def unit_pass() -> list[str]:
@@ -43,7 +43,7 @@ def unit_pass() -> list[str]:
     if o is None:
         return ["$76 did not spawn"]
     if (o.species != B76_SPECIES or o.hp != 0 or o.max_hp != 0 or
-            o.damage != 0 or o.body_flags != 0x20 or o.ay != 0x40 or
+            o.damage != 0 or o.body_flags != 0x20 or o.spike_ay != 0x40 or
             o.anim_id != 0x0C or o.anim_table != 0xEBB5 or
             o.anim_ptr != 0xEBB1 or o.state != 0 or o.substate != 0 or
             o.bounce_fx != 0 or o.x_fx != 1900 * 256 or

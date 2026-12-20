@@ -3104,7 +3104,7 @@ def _spawn_b77(pool: ObjectPool, parent) -> Object | None:
     o.max_hp = 0
     o.damage = 0
     o.body_flags = 0x20                  # $0A = $20
-    o.ay = 0x0040                        # $26 = $40
+    o.spike_ay = 0x0040                        # $26 = $40
     o.anim_id = B77_INIT_ANIM            # $0D5C -> $08
     o.anim_ptr = 0xEC1D                  # $2A
     o.hops = 0                           # $38
@@ -3143,7 +3143,7 @@ def _b77_update(pool: ObjectPool, o: Object, level, player) -> None:
         if parent is not None:
             o.anim_id = parent.anim_id    # reload from parent $1DD4 $0D
         # $80F915 palette select by $81:EC21[anim] (visual only)
-    elif parent is None or parent.attack_flag == 0:
+    elif parent is None or parent.saved_state == 0:
         pass                               # $80F83D anim tick (visual only)
     if pool.boss74_1dd6:
         o.body_flags |= 0x08              # secondary F3F1 flag bit
@@ -3182,7 +3182,7 @@ def _spawn_b76(pool: ObjectPool, parent) -> Object | None:
     o.max_hp = 0
     o.damage = 0
     o.body_flags = 0x20                  # $0A = $20
-    o.ay = 0x0040                        # $26 = $40
+    o.spike_ay = 0x0040                        # $26 = $40
     o.anim_id = B76_INIT_ANIM            # $0D5B -> $08
     o.anim_table = 0xEBB5                # $28
     o.anim_ptr = 0xEBB1                  # $2A

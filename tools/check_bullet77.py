@@ -33,7 +33,7 @@ def fake_level():
 def parent(body=0x40, attack=0):
     return SimpleNamespace(x_fx=1900 * 256, y_fx=314 * 256,
                            body_flags=body, move_dir=2, anim_id=6,
-                           attack_flag=attack, burst=0)
+                           saved_state=attack, burst=0)
 
 
 def unit_pass() -> list[str]:
@@ -47,12 +47,12 @@ def unit_pass() -> list[str]:
     if o is None:
         return ["$77 did not spawn"]
     if (o.species != B77_SPECIES or o.body_flags != 0x20 or
-            o.ay != 0x40 or o.anim_id != 0x0C or
+            o.spike_ay != 0x40 or o.anim_id != 0x0C or
             o.anim_ptr != 0xEC1D or o.hops != 0 or
             o.x_fx != 1900 * 256 or o.y_fx != 314 * 256 or
             o.parent_obj is not par):
         errors.append(f"init body/ay/anim/anim_ptr/$38/pos/link "
-                      f"{o.body_flags:#x}/{o.ay:#x}/{o.anim_id}/"
+                      f"{o.body_flags:#x}/{o.spike_ay:#x}/{o.anim_id}/"
                       f"{o.anim_ptr:#x}/{o.hops}/{o.x_fx}/{o.y_fx}/"
                       f"{o.parent_obj is par}")
 
