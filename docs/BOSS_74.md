@@ -244,3 +244,15 @@ gravidade `$808D03` com clamp `-0x600`, x por `$09&1`). Dispatch em
 `objects_update` (`species 0x75`). `tools/check_bullet75.py` cobre init,
 viragem/`$0A`, variante `$03==2` (offset `$3A`/anim `$39`), clamp, ciclo
 `$0C`, spawner (24 updates, 13 filhos) e remoção; na regressão.
+
+
+### Implementação `$78` (2026-12-20)
+
+`dcpy/object.py`: `B78_SPECIES`, `B78_XOFF = (16,-16,0)` (`$81:EC4D`),
+`_spawn_b78` (init `$F4B7`: `$0B=2`, `$3F=2`, `$38=0`, anim do pai via
+`parent_obj.anim_id`, `$0E=1/$0F=$12`) e `_b78_update` (update `$F4FE` +
+secundário `$F4E7`: cada 2 frames x = pixel do pai + `B78_XOFF[$38]`, ciclo
+0..2; liberta quando `$3A` do pai é 0 ou `pool.boss74_1dd6 != 0`).
+`Object.parent_obj` novo (equivalente aos ponteiros `$1DD0/$1DD2/$1DD4`);
+`pool.boss74_1dd6` novo (flag global `$1DD6`). `tools/check_bullet78.py` PASS
+e na regressão.

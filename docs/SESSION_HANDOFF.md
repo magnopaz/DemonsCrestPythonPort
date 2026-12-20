@@ -1691,3 +1691,9 @@ o pool. Dados em `docs/BOSS_74.md` §"Medição ao vivo". Poll completo g14000..
 `_b75_spawner_update`, `_b75_update`; `pool.boss74_rng`); dispatch em
 `objects_update`; `tools/check_bullet75.py` PASS e na regressão. Ainda falta
 o `$74` (e filhos `$76/$77/$78/$39`) para o usar.
+
+## F1 — `$78` (satélites orbitais do `$74`) portado (2026-12-20)
+
+`dcpy/object.py`: `B78_*`, `_spawn_b78`, `_b78_update`; `Object.parent_obj`,
+`pool.boss74_1dd6`; `tools/check_bullet78.py` PASS na regressão. Falta `$39`
+(`85:AE83`), `$76`/`$77` e o próprio `$74`.

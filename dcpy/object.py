@@ -209,6 +209,7 @@ class Object:
         self.spike_saved_anim = 0  # $45 saved $0D
         self.spike_hits = 0        # $48 hits counted by the strong branch
         self.spike_pause = 0       # E1E2 $0F/$0E restore wait (approx.)
+        self.parent_obj = None     # $1DD0/$1DD2/$1DD4 parent slot link
 
 
 class ObjectPool:
@@ -242,6 +243,7 @@ class ObjectPool:
         # $65 skeletal-arm decisions ($BC904B via $A7C6, state 6 glide).
         self.bonehands_rng = DARK_RNG_SEED
         self.boss74_rng = DARK_RNG_SEED
+        self.boss74_1dd6 = 0
         # The $69 launch controller ($83:B9F1) and the fight's shared bytes.
         self.pit_parked = [9] * 10  # $1DDE[0..9]: 9 new, 1 back from a flight, 0 launched
         self.pit_launched = 0  # $1DE9: eyes the controller has released
@@ -376,6 +378,7 @@ def _reset_object(o: Object) -> None:
     o.spike_saved_anim = 0
     o.spike_hits = 0
     o.spike_pause = 0
+    o.parent_obj = None
 
 
 def _alloc(pool: ObjectPool):
@@ -1395,6 +1398,7 @@ def objects_init(pool: ObjectPool, level, player=None) -> None:
     pool.zombie_rng = DARK_RNG_SEED
     pool.bonehands_rng = DARK_RNG_SEED
     pool.boss74_rng = DARK_RNG_SEED
+    pool.boss74_1dd6 = 0
     pool.pit_parked = [9] * 10
     pool.pit_launched = 0
     pool.pit_dead = 0
@@ -2941,6 +2945,69 @@ def _b75_update(pool: ObjectPool, o: Object, level, player) -> None:
     y = fx_to_float(o.y_fx)
     if (o.timer > 600 or y > float(level.world_h) + 64.0 or y < -64.0 or
             x < level.play_min_x - 64.0 or x > level.play_max_x + 64.0):
+        o.active = False
+
+
+# --------------------------------------------------------------------------
+# Species $78 - the three orbiting $74 satellites (init $83:F4B7, update
+# $83:F4FE, secondary $83:F4E7, aux $83:F4F9).  They copy the parent's pixel
+# position and animation id, then step x by the three words at $81:EC4D
+# (+16, -16, 0) every 2 frames cycling $38 0..2; the secondary frees them
+# once the parent's $3A is 0 (or $1DD6 is set).
+# --------------------------------------------------------------------------
+B78_SPECIES = 0x78
+B78_XOFF = (16, -16, 0)                # $81:EC4D words
+B78_STEP = 2                           # $3F
+
+
+def _spawn_b78(pool: ObjectPool, parent, index: int = 0) -> Object | None:
+    """$83:EF1D spawn: raw slot at the parent pixel, caller's $38, then init."""
+    o = _alloc(pool)
+    if o is None:
+        return None
+    _reset_object(o)
+    o.active = True
+    o.type = OBJECT_ENEMY
+    o.species = B78_SPECIES
+    o.flags = 0
+    o.x_fx = (parent.x_fx >> 8) << 8
+    o.y_fx = (parent.y_fx >> 8) << 8
+    o.body_flags = parent.body_flags & 0xFF
+    o.move_dir = parent.move_dir & 0xFF
+    o.parent_obj = parent
+    o.hops = index & 0xFF
+    o.hp = 1
+    o.max_hp = 1
+    o.damage = 0
+    # $83:F4B7 init.
+    o.attack_flag = 2                  # $0B = 2
+    o.phase = B78_STEP                 # $3F = 2
+    o.hops = 0                         # stz $38
+    o.anim_id = parent.anim_id         # lda $000D,X of $1DD4
+    o.anim_subtimer = 1                # $0E
+    o.anim_cursor = 0x12               # $0F
+    return o
+
+
+def _b78_update(pool: ObjectPool, o: Object, level, player) -> None:
+    """$83:F4FE update + $F4E7 secondary free condition."""
+    if o.phase > 0:
+        o.phase -= 1
+    if o.phase == 0:
+        o.phase = B78_STEP
+        parent = o.parent_obj
+        if parent is None:
+            o.active = False
+            return
+        x = ((parent.x_fx >> 8) + B78_XOFF[o.hops % len(B78_XOFF)]) << 8
+        o.x_fx = x
+        o.hops = (o.hops + 1) % len(B78_XOFF)
+    parent = o.parent_obj
+    parent_3a = getattr(parent, "burst", 0) if parent is not None else 0
+    if not (parent_3a != 0 and pool.boss74_1dd6 == 0):
+        o.active = False
+    o.timer += 1
+    if o.timer > 600:
         o.active = False
 
 
@@ -5282,6 +5349,8 @@ def objects_update(pool: ObjectPool, level, player) -> None:
                 _spike_shard_update(pool, o, level, player)
             elif o.species == B75_SPECIES:
                 _b75_update(pool, o, level, player)
+            elif o.species == B78_SPECIES:
+                _b78_update(pool, o, level, player)
             elif o.species == MIMIC_SPECIES:
                 _mimic_update(pool, o, level, player)
             else:
