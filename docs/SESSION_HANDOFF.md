@@ -1646,3 +1646,14 @@ peças do Belth + controlador = 30) não cabia e o controlador não nascia.
 - `SPECIES_KIND_MAP[0x79]="enemy"`, 35 registos retipados; handlers 32/80,
   unknown 348. `tools/check_skull79.py` PASS; falta `$74` e arte.
 - Regressão completa PASS (2026-12-20, commit `5e8fba5`); falta `$74` e arte.
+
+## F1 — `tools/check_stage.py` (2026-12-20)
+
+Criado `tools/check_stage.py` (áreas 4,5,6,7,8,9,46,47,48): estrutura das salas
+(campaign `playable`, 0 `unknown` in-world, strays reportados), transições/gate,
+contracto das 6 portas do estágio II (`pad_mask 8`, portas interiores da 4
+`take_door` 16x16 spawn 0), bosses suportados (Belth `$68` x21 na 9, poço
+`$69/$6B/$6C` 1/1/11 na 8, `$96` NPC nas 4/46/47/48) e boot headless com trace
+por sala. **Único bloqueio actual:** `area 9: 1 in-world unknown $74@(1984,384)`
+(+ o mesmo registo na área 64). Correr com `DISPLAY=:99 .venv/bin/python
+tools/check_stage.py`.

@@ -236,7 +236,10 @@ retipados; handlers 32/80, unknown 383 → 348. Abertos: arte, sons, cursor
   duas arenas (Belth e poço).
 - `sub 4` dos olhos fica em dívida documentada (2 px, tabela medida).
 - `tools/check_stage.py --areas 4,5,6,7,8,9,46,47,48`: 0 `unknown`, transições,
-  bosses, portas.
+  bosses, portas. **Criado (2026-12-20):** verifica ficheiros/campaign kind,
+  registos in-world desconhecidos, transições/gate, contracto das 6 portas
+  medidas, bosses suportados (Belth 21 âncoras, poço 1/1/11, `$96`) e boot
+  headless por sala. Estado actual: só falha em `area 9: $74@(1984,384)`.
 
 **Aceitação:** take do estágio II de ponta a ponta sem um placeholder; checker
 verde; **medir o custo real** (sessões/espécie) e ajustar F3.
