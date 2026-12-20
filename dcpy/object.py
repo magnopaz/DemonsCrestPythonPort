@@ -199,6 +199,8 @@ class Object:
         self.ember_timer = -1     # -1 = not the fire-shot parent variant
         self.ember_count = 0
         self.timer = 0
+        self.body_flags = 0       # $0A: zombie facing bit $40 / $20 body flag
+        self.walk_parity = 0      # $7D state-0 1/2-px walk bob parity
 
 
 class ObjectPool:
@@ -226,6 +228,9 @@ class ObjectPool:
         self.pit_rng = 0  # $009C/$009D: the fight's 16-bit LCG seed
         # $009C/$009D shared LCG (`$BC904B`); seed measured in dark_place.sav.
         self.dark_rng = DARK_RNG_SEED
+        # $7D zombie rolls ($E4D2/$E650/$E676).  Kept apart from dark_rng so
+        # the area-7 bat/ghost replays keep their measured RNG stream.
+        self.zombie_rng = DARK_RNG_SEED
         # The $69 launch controller ($83:B9F1) and the fight's shared bytes.
         self.pit_parked = [9] * 10  # $1DDE[0..9]: 9 new, 1 back from a flight, 0 launched
         self.pit_launched = 0  # $1DE9: eyes the controller has released
@@ -351,6 +356,8 @@ def _reset_object(o: Object) -> None:
     o.ember_timer = -1
     o.ember_count = 0
     o.timer = 0
+    o.body_flags = 0
+    o.walk_parity = 0
 
 
 def _alloc(pool: ObjectPool):
@@ -1367,6 +1374,7 @@ def objects_init(pool: ObjectPool, level) -> None:
     pool.pit_fight = False
     pool.pit_rng = 0
     pool.dark_rng = DARK_RNG_SEED
+    pool.zombie_rng = DARK_RNG_SEED
     pool.pit_parked = [9] * 10
     pool.pit_launched = 0
     pool.pit_dead = 0
@@ -1438,6 +1446,9 @@ def objects_init(pool: ObjectPool, level) -> None:
         if src.species in (PIT_CORE_SPECIES, PIT_BODY_SPECIES,
                            PIT_EYE_SPECIES):
             _spawn_unknown(pool, src)
+            continue
+        if src.species == ZOMBIE_SPECIES:
+            _spawn_zombie(pool, src, level)
             continue
         if src.type == LEVEL_OBJECT_URN:
             _spawn_urn(pool, src)
@@ -1747,6 +1758,308 @@ def _ghoul_update(o: Object, level, p, pool: ObjectPool) -> None:
     else:
         o.state = 0
         o.substate = 0
+
+
+# --------------------------------------------------------------------------
+# Species $7D - catacomb zombie (docs/ZOMBIE_7D.md)
+#
+# Init $83:E380, update $83:E43A (state table $83:E42E), handlers:
+#   0 $E4B4  walk.  Animation 0 has five cursor entries (0/2/4/6/8); on each
+#            cursor change the walk speed word comes from $81:EA47[cursor]
+#            (0/3/2/1/2 px, away from the facing in $09) and the y bobs 0.5 px.
+#            At cursor 8, last frame ($0E=1): $38 += 1; at 4 rolls $E676;
+#            otherwise the $EA37[$38] RNG gate, face the player ($809E63) and
+#            either keep walking (same side, $E650) or turn ($E531).
+#   2 $E584  alert.  Animation 2; at cursor 4, last frame: if $39=$0A run the
+#            attack gate $E5A3, else enter state $39 (6).
+#   4 $E5DA  attack.  13-frame $3D countdown while $3E=0; then allocates a $7E
+#            child (x +- 0x0C from $EA43, y - 8) and jumps to state 10 once
+#            animation 4 leaves cursor 0 with $0E=1.  $7E is not modelled yet:
+#            the body contact box covers the melee.
+#   6 $E56C  recovery.  $3D (0x3B) countdown; at 0 -> state 8 when $3F!=0,
+#            else the attack gate.
+#   8 $E53B  turn.  Animation 8; at cursor 6, $0E=1: $0A ^= $40, $09 ^= 3
+#            (1<->2), state 0, animation 0 reset.
+#  10 $E629  short idle.  Animation 10; $0E=1 and cursor != 0 -> state 0.
+#
+# Animation scripts (cursor -> duration) measured from the area-6 take
+# (replay poll, docs/ZOMBIE_7D.md): only the cursor values the handlers test
+# and the entry durations are needed; the art bake will name the frames.
+# --------------------------------------------------------------------------
+ZOMBIE_SPECIES = 0x7D
+ZOMBIE_PROJ_SPECIES = 0x7E
+ZOMBIE_HP = 2                 # $36 = 2 (init $E38B)
+ZOMBIE_HP_AREA41 = 6          # $E3A3: $008D == $52 -> $36 = 6
+ZOMBIE_ANIM = {
+    0: ((0, 15), (2, 14), (4, 17), (6, 11), (8, 12)),
+    2: ((0, 14), (2, 10), (4, 13), (6, 9), (8, 9)),
+    4: ((0, 16), (2, 8)),
+    6: ((0, 59), (2, 10)),
+    8: ((0, 16), (2, 15), (4, 14), (6, 12)),
+    10: ((0, 15), (2, 8)),
+}
+# $81:EA47 words indexed by the animation-0 cursor value.
+ZOMBIE_WALK_SPEED = {0: 0.0, 2: 3.0, 4: 2.0, 6: 1.0, 8: 2.0}
+# $81:EA37 thresholds for $38 = 1..3.
+ZOMBIE_ROLL_THRESHOLD = {1: 0x30, 2: 0x40, 3: 0x80}
+# $81:EA3B/$EA3F bands indexed by $09 & 2 (0 = facing right, 2 = left).
+ZOMBIE_ATTACK_BAND = ((0x1A, 0x1F), (0x12, 0x18))
+ZOMBIE_ATTACK_BOX = (0x120, 0x80)   # $81:EA60 probe box
+ZOMBIE_COOLDOWN = 0x3B              # $E684 $3D for the turn/recovery timer
+ZOMBIE_ATTACK_FRAMES = 0x0D         # $E5C9 $3D before the $7E child
+ZOMBIE_ALERT_ATTACK = 0x0A          # $39 = $0A: state 2 calls the attack gate
+
+
+def _zombie_anim_reset(o: Object, anim_id: int) -> None:
+    order = ZOMBIE_ANIM.get(anim_id, ZOMBIE_ANIM[0])
+    o.anim_id = anim_id
+    o.anim_cursor = order[0][0]
+    o.anim_subtimer = order[0][1]
+
+
+def _zombie_anim_tick(o: Object) -> None:
+    """$80F83D on $7D: decrement the entry timer; at 0 advance the cursor."""
+    order = ZOMBIE_ANIM.get(o.anim_id, ZOMBIE_ANIM[0])
+    if o.anim_subtimer > 0:
+        o.anim_subtimer -= 1
+    if o.anim_subtimer > 0:
+        return
+    idx = 0
+    for i, (cursor, _dur) in enumerate(order):
+        if cursor == o.anim_cursor:
+            idx = i
+            break
+    cursor, dur = order[(idx + 1) % len(order)]
+    o.anim_cursor = cursor
+    o.anim_subtimer = dur
+
+
+def _zombie_rng(pool: ObjectPool) -> int:
+    """$BC904B ($E4D2/$E66C/$E676): the 16-bit LCG, low byte."""
+    seed = pool.zombie_rng & 0xFFFF
+    high = ((seed * 3) >> 8) & 0xFF
+    low = (high + (seed & 0xFF)) & 0xFF
+    pool.zombie_rng = (high << 8) | low
+    return low
+
+
+def _zombie_alert(o: Object, mark_turn: bool = False) -> None:
+    """$E682: state 2, $3D=0x3B, $39=6, animation 2 reset.
+
+    $E531 increments $3F (the turn latch) before falling into $E682; the
+    plain $E650 tail calls $E682 without touching $3F.
+    """
+    if mark_turn:
+        o.anim_frame = (o.anim_frame + 1) & 0xFF
+    o.spit_left = ZOMBIE_COOLDOWN   # $3D
+    o.burst = 6                     # $39
+    o.state = 2
+    _zombie_anim_reset(o, 2)
+
+
+def _zombie_roll(o: Object, pool: ObjectPool) -> None:
+    """$E676: X=$0A, RNG; >= $C0 sets $39=$0A (attack intent) else $E682."""
+    if _zombie_rng(pool) >= 0xC0:
+        o.burst = ZOMBIE_ALERT_ATTACK
+        o.state = 2
+        _zombie_anim_reset(o, 2)
+    else:
+        _zombie_alert(o)
+
+
+def _zombie_state10(o: Object) -> None:
+    """$E645: state 10, animation 0x0A reset."""
+    o.state = 0x0A
+    _zombie_anim_reset(o, 0x0A)
+
+
+def _zombie_dir_code(o: Object, player) -> int:
+    return _dark_direction_code(player.x - fx_to_float(o.x_fx),
+                                (player.y - 8.0) - fx_to_float(o.y_fx))
+
+
+def _zombie_face_player(o: Object, player) -> None:
+    """$809E63: $09 &= ~3; bit 0 set when the player is to the right."""
+    if player is None:
+        return
+    side = 1 if player.x >= fx_to_float(o.x_fx) else 2
+    o.move_dir = side
+    o.facing = 1 if side == 1 else -1
+
+
+def _zombie_check_direction(o: Object, pool: ObjectPool, player) -> None:
+    """$E650: direction toward the player; $E676 or a turn roll."""
+    if player is None:
+        return
+    code = _zombie_dir_code(o, player)
+    t = code & 0x0F
+    if t == 0 or t == 1 or t >= 0x0E:
+        return
+    if code & 0x10:
+        _zombie_roll(o, pool)
+        return
+    if _zombie_rng(pool) >= 0x40:
+        return
+    _zombie_alert(o)
+
+
+def _zombie_attack_gate(pool: ObjectPool, o: Object, player) -> None:
+    """$E5A3: direction band ($EA3B/$EA3F) + $EA60 probe -> state 4."""
+    if player is None:
+        _zombie_state10(o)
+        return
+    code = _zombie_dir_code(o, player)
+    o.spit_cd = code                # $3C stored for the $7E child
+    idx = 1 if (o.move_dir & 2) else 0
+    low, high = ZOMBIE_ATTACK_BAND[idx]
+    if not (low <= code < high):
+        _zombie_state10(o)
+        return
+    if not _probe_player_box(o, player, ZOMBIE_ATTACK_BOX[0],
+                             ZOMBIE_ATTACK_BOX[1]):
+        _zombie_state10(o)
+        return
+    o.spit_left = ZOMBIE_ATTACK_FRAMES   # $3D = 0x0D
+    o.landings = 0                       # $3E = 0
+    o.state = 4
+    _zombie_anim_reset(o, 4)
+
+
+def _zombie_walk_step(pool: ObjectPool, o: Object, level, player) -> None:
+    """$E4F3: the frame the animation cursor changes while walking."""
+    o.anim_phase = o.anim_cursor          # $40 = last cursor
+    # 808C77/808CBF: the ROM's double move cancels; the net step is 808BED
+    # with $20 = $EA47[cursor], and the y bobs half a pixel per step.
+    o.walk_parity ^= 1
+    o.y_fx = o.origin_y_fx + (0x80 if o.walk_parity else 0)
+    speed = ZOMBIE_WALK_SPEED.get(o.anim_cursor, 0.0)
+    if speed <= 0.0:
+        return
+    direction = 1 if (o.move_dir & 1) else -1
+    nx_fx = o.x_fx + _c_int(direction * speed * FX_ONE)
+    nx = fx_to_float(nx_fx)
+    oy = fx_to_float(o.y_fx)
+    # $808BED -> $91C7/$91D9: only the wall test; the ROM has no ledge test
+    # (gravity in $808CBF handles drops).
+    blocked = level_is_solid_at(level, nx + direction * 4.0, oy - 6.0)
+    if blocked:
+        # $808BED carry -> $E531 -> $E682: turn around and mark $3F.
+        _zombie_alert(o, mark_turn=True)
+        return
+    o.x_fx = nx_fx
+
+
+def _zombie_update(pool: ObjectPool, o: Object, level, player) -> None:
+    """Species $7D: update $83:E43A state machine (docs/ZOMBIE_7D.md)."""
+    _zombie_anim_tick(o)
+
+    if o.state == 0:                     # $E4B4 walk
+        if o.anim_cursor != o.anim_phase:
+            _zombie_walk_step(pool, o, level, player)
+            return
+        if o.anim_cursor == 8 and o.anim_subtimer == 1:
+            o.hops += 1                  # $38
+            if o.hops == 4:
+                _zombie_roll(o, pool)    # $E676
+                return
+            if _zombie_rng(pool) >= ZOMBIE_ROLL_THRESHOLD.get(o.hops, 0x100):
+                return
+            o.hops = 0
+            o.phase = o.move_dir         # $3B = $09
+            _zombie_face_player(o, player)
+            if o.move_dir == o.phase:
+                _zombie_check_direction(o, pool, player)   # $E650
+            else:
+                o.move_dir = o.phase
+                o.facing = 1 if (o.move_dir & 1) else -1
+                _zombie_alert(o, mark_turn=True)           # $E531
+        return
+
+    if o.state == 2:                     # $E584 alert
+        if o.anim_subtimer == 1 and o.anim_cursor == 4:
+            if o.burst == ZOMBIE_ALERT_ATTACK:
+                _zombie_attack_gate(pool, o, player)
+            else:
+                o.state = o.burst        # 6
+                _zombie_anim_reset(o, o.burst)
+        return
+
+    if o.state == 4:                     # $E5DA attack
+        if o.landings == 0:              # $3E == 0
+            o.spit_left -= 1
+            if o.spit_left <= 0:
+                o.landings = 1           # $3E = 1 (spawn already released)
+                # $82877B species $7E child at x +- 0x0C, y - 8: the $7E
+                # machine is not ported yet; see docs/ZOMBIE_7D.md.
+        if o.anim_subtimer == 1 and o.anim_cursor != 0:
+            _zombie_state10(o)
+        return
+
+    if o.state == 6:                     # $E56C recovery countdown
+        o.spit_left -= 1
+        if o.spit_left <= 0:
+            if o.anim_frame != 0:        # $3F
+                o.state = 8
+                _zombie_anim_reset(o, 8)
+            else:
+                _zombie_attack_gate(pool, o, player)
+        return
+
+    if o.state == 8:                     # $E53B turn around
+        if o.anim_subtimer == 1 and o.anim_cursor == 6:
+            o.anim_frame = 0
+            o.body_flags ^= 0x40
+            o.move_dir ^= 3
+            o.facing = 1 if (o.move_dir & 1) else -1
+            o.state = 0
+            _zombie_anim_reset(o, 0)
+        return
+
+    if o.state == 0x0A:                  # $E629 short idle
+        if o.anim_subtimer == 1 and o.anim_cursor != 0:
+            o.state = 0
+            _zombie_anim_reset(o, 0)
+        return
+
+    o.state = 0                           # unknown state: recover to 0
+    _zombie_anim_reset(o, 0)
+
+
+def _spawn_zombie(pool: ObjectPool, src, level=None) -> None:
+    """$83:E380 init for a $7D room record (variant A; flags $80 in 6/7)."""
+    o = _alloc(pool)
+    if o is None:
+        return
+    _reset_object(o)
+    o.active = True
+    o.type = OBJECT_ENEMY
+    o.species = ZOMBIE_SPECIES
+    o.flags = src.flags
+    o.x_fx = float_to_fx(src.x)
+    o.y_fx = float_to_fx(src.y)
+    o.origin_x_fx = o.x_fx
+    o.origin_y_fx = o.y_fx
+    o.hp = (ZOMBIE_HP_AREA41 if getattr(level, "area_id", None) == 41
+            else ZOMBIE_HP)
+    o.max_hp = o.hp
+    o.damage = 1
+    subtype = src.flags & 0x7F
+    # $E391: $09 = 2 when $03 == 0 else 1 ($03 is the record flags byte).
+    o.move_dir = 1 if subtype else 2
+    o.facing = 1 if (o.move_dir & 1) else -1
+    # $E39B/$E3D8: $0A = $20, then $809B53 mirrors the facing into bit $40.
+    o.body_flags = 0x20 | (0x40 if (o.move_dir & 1) else 0)
+    o.vx_fx = 0x1A                       # $20 = $001A before the first step
+    o.anim_frame = 0
+    o.anim_phase = 0
+    o.walk_parity = 0
+    o.state = 0
+    o.hops = 0
+    o.burst = 0
+    o.spit_cd = 0
+    o.spit_left = 0
+    o.landings = 0
+    _zombie_anim_reset(o, 0)             # $E3D8: animation 0 reset
 
 
 PIT_CORE_SPECIES = 0x69
@@ -4073,6 +4386,10 @@ def objects_update(pool: ObjectPool, level, player) -> None:
                 # Authentic $83:AF74 handler (see GhoulUpdate above). The
                 # contact-damage tail below still runs for ghouls.
                 _ghoul_update(o, level, player, pool)
+            elif o.species == ZOMBIE_SPECIES:
+                # Authentic $83:E43A handler (docs/ZOMBIE_7D.md). The
+                # contact-damage tail below still runs for zombies.
+                _zombie_update(pool, o, level, player)
             elif o.species == MIMIC_SPECIES:
                 _mimic_update(pool, o, level, player)
             else:
@@ -4299,6 +4616,7 @@ def objects_check_projectiles(pool: ObjectPool, projectiles, player=None) -> Non
                     break
             elif o.type == OBJECT_ENEMY and \
                     (o.species == 0x67 or o.species == OGRE_SPECIES or
+                     o.species == ZOMBIE_SPECIES or
                      o.state != 0 or
                      enemy_defs.get(o.species, o.flags) is not None):
                 # Ghouls and ogres are hittable in every state: the ROM's $05

@@ -473,6 +473,16 @@ def main() -> int:
         check(mimic_proc.returncode == 0,
               "mimic: check failed\n" + mimic_proc.stdout[-800:])
 
+        # ---- Species $7D: the catacomb zombie's walk/turn/attack ----
+        zombie_proc = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "check_zombie.py"),
+             "--binary", str(binary), "--assets", str(assets),
+             "--tmp", str(out)],
+            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, timeout=300)
+        check(zombie_proc.returncode == 0,
+              "zombie: check failed\n" + zombie_proc.stdout[-800:])
+
         # ---- Area 7: the $05 flame/darkness cycle ----
         dark_proc = subprocess.run(
             [sys.executable, str(ROOT / "tools" / "check_dark_room.py"),

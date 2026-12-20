@@ -847,6 +847,7 @@ SPECIES_KIND_MAP = {
     0x6B: "enemy",
     0x6C: "enemy",
     0x73: "enemy",   # the bat
+    0x7D: "enemy",   # the catacomb zombie (docs/ZOMBIE_7D.md); handler ported
 }
 
 

@@ -201,3 +201,44 @@ reference for the art bake.
 5. Checker `tools/check_zombie.py`: unit tests for init fields, state cycle
    0→2→6→8→0 with `$09` flip, timer values (`$3D=0x3B`/`$39=6`, `$39=8`,
    `$3D=13` attack), plus the area-6 replay window from the trace above.
+
+## Implementação (2026-12-18)
+
+`dcpy/object.py`: bloco `Species $7D` — `_spawn_zombie` (init `$83:E380`) e
+`_zombie_update` (update `$83:E43A`, os seis handlers), mais `_zombie_anim_*`,
+`_zombie_alert`, `_zombie_roll`, `_zombie_attack_gate`, `_zombie_walk_step`.
+`objects_init` despacha `$7D` por espécie; `_update` chama `_zombie_update`
+com a cauda de contacto; a condição de acerto inclui `$7D` no estado 0 (andar
+é normal, não "emerge"); `SPECIES_KIND_MAP[0x7D] = "enemy"` e os 16 registos
+foram retipados (handlers 30/80; `unknown` 421 → 405).
+
+O que os polls de WRAM (7160–7800, `level2_again --shift -1`) fecharam:
+
+- scripts de animação medidos (cursor → duração): anim 0 = (0,15)(2,14)(4,17)
+  (6,11)(8,12); anim 2 = (0,14)(2,10)(4,13); anim 8 = (0,16)(2,15)(4,14)
+  (6,12). `$0E` decrementa 1/frame; o cursor avança quando zera, e os
+  handlers testam `$0E==1` no último frame de cada entrada (por isso o
+  "pisca" de 1 frame antes da troca).
+- velocidade no estado 0: `$EA47[cursor]` = **0/3/2/1/2 px** (o `$20=$1A` do
+  init é só inicial); y alterna +0,5 px a cada mudança de cursor. Ciclo =
+  **69 frames**, 8 px por ciclo.
+- estado 6: `$3D = 0x3B` (59 frames). Estado 8: 56 frames (16+15+14+11).
+- RNG: LCG `$BC904B`; o port usa `pool.zombie_rng` separado (seed 0x92D2)
+  para não deslocar o stream medido de morcegos/fantasmas da área 7.
+- ataque (estado 4): o código de direção `$809D8E` tem de cair na banda
+  `[0x1A,0x1F)` (virado à direita) ou `[0x12,0x18)` (esquerda) e o jogador
+  na caixa `$EA60` (0x120 × 0x80 + half do jogador); `$3D=0x0D`, depois
+  anim 4 sai de cursor 0 → estado 10 → estado 0.
+- `check_zombie.py` (regressão): unidade (spawn/HP/área 41, ciclo exato de
+  69 frames com 3/2/1/2 px e bob, parede→`$E531`, 2→6→8→0 com flip,
+  gate→4→10→0, reject→10, RNG) + runtime (área 6: 4 slots, >30 px, 2→6,
+  estado 4).
+
+Aberto:
+- variante B (`$03==$7F`, área 41, flags `$FF`): o registo ainda corre a
+  variante A com HP 6; falta o spawner `$E44B` (limite `$0E51<4`, caixa
+  `$EA33`, cria `$7D` em cursor 0x18).
+- `$7E` (filho do estado 4, x±0x0C, y-8): não modelado; o contacto do corpo
+  cobre o golpe.
+- arte: cozer a sheet da área 6/7 e a entrada em `species_anim.json`.
+- sons `$75`/`$29` não mapeados; `$28` (`$EA27/$EA2B`) não usado pelo port.

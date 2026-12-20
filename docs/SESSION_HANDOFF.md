@@ -1588,3 +1588,16 @@ O port precisa da flag no save + destino condicional das portas. Registado em
   `$80BD51/$80BD57`; implementar variante A em `dcpy/object.py`
   (`_spawn_zombie`); cozer a sheet de `level2_again` g7560–g8300
   (`replay_capture.py`); checker `tools/check_zombie.py`.
+
+## F1 — `$7D` portado (2026-12-18)
+
+- `dcpy/object.py`: `_spawn_zombie`/`_zombie_update` (6 estados do `$83:E43A`),
+  animações medidas por poll de WRAM (0/2/8; `$0E`=1 no último frame), passo
+  0/3/2/1/2 px por cursor ($81:EA47), bob de 0,5 px, ciclo de 69 frames;
+  alerta 2→6→8→0 com flip ($0A^=$40,$09^=3); gate de ataque `$E5A3` (banda
+  $EA3B/$EA3F + caixa $EA60) → estado 4 (13 frames, `$7E` não modelado) →
+  10 → 0; parede → `$E531` ($3F++).
+- `SPECIES_KIND_MAP 0x7D=enemy`; 16 registos retipados; handlers 30/80;
+  unknown 421→405 (52 espécies). `tools/check_zombie.py` na regressão.
+- Aberto: variante B da área 41 (spawner `$E44B`), `$7E`, arte da sheet, sons.
+- Regressão completa: PASS (com check_zombie).
