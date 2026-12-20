@@ -518,6 +518,13 @@ def main() -> int:
         check(bullet78_proc.returncode == 0,
               "bullet78: check failed\n" + bullet78_proc.stdout[-800:])
 
+        bullet39_proc = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "check_bullet39.py")],
+            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, timeout=120)
+        check(bullet39_proc.returncode == 0,
+              "bullet39: check failed\n" + bullet39_proc.stdout[-800:])
+
         # ---- Area 7: the $05 flame/darkness cycle ----
         dark_proc = subprocess.run(
             [sys.executable, str(ROOT / "tools" / "check_dark_room.py"),

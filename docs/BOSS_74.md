@@ -256,3 +256,14 @@ secundário `$F4E7`: cada 2 frames x = pixel do pai + `B78_XOFF[$38]`, ciclo
 `Object.parent_obj` novo (equivalente aos ponteiros `$1DD0/$1DD2/$1DD4`);
 `pool.boss74_1dd6` novo (flag global `$1DD6`). `tools/check_bullet78.py` PASS
 e na regressão.
+
+
+### Implementação `$39` (2026-12-20)
+
+`dcpy/object.py`: `B39_SPECIES`, `B39_LIFETIME=32`, `_spawn_b39` (init
+`$85:AE83`: `$0B=$03&3`, `$0A=$03&$30`, anim `((($03&$0C)>>2)+2)<<1`,
+`$22=$80` se bit 7, `$2E=$FFFF`; opção `parent_offset` do estado 20:
+`x = pixel do pai ∓16` conforme `$09&2`, `y += 37`) e `_b39_update` (`$AEC0`:
+`y -= vy` se bit 7, `$0C ^= FF` se bit 6, liberta após 32 updates — medido na
+take: slot 14 subiu 349,5→335 a 0,5 px/frame e ficou stale em 32). Secundário
+`$AEB9` é `rtl`; aux `$AEBA` = `$828777`. `tools/check_bullet39.py` PASS.

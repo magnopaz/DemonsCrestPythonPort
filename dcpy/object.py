@@ -3011,6 +3011,58 @@ def _b78_update(pool: ObjectPool, o: Object, level, player) -> None:
         o.active = False
 
 
+# --------------------------------------------------------------------------
+# Species $39 - the $74 boss's rising spike/debris projectile
+# (init $85:AE83, update $85:AEC0, secondary $85:AEB9 = rtl, aux $85:AEBA =
+# $828777).  $03 bit 7 gives vy=$80 (y -= vy), bit 6 toggles $0C every frame,
+# bits 0-1 go to $0B, bits 4-5 to $0A, bits 2-3 pick the animation id
+# (((v>>2)+2)<<1); it frees when the animation reaches $0E=1/$0F=$20 --
+# measured in the boneyard take as 32 updates after spawn (slot 14:
+# y 351 -> 335 at -0.5 px/frame, then the slot went stale).
+# --------------------------------------------------------------------------
+B39_SPECIES = 0x39
+B39_LIFETIME = 32                      # measured cursor endpoint (32 updates)
+
+
+def _spawn_b39(pool: ObjectPool, parent, flags: int = 0xB8,
+               parent_offset: bool = False) -> Object | None:
+    o = _alloc(pool)
+    if o is None:
+        return None
+    _reset_object(o)
+    o.active = True
+    o.type = OBJECT_ENEMY
+    o.species = B39_SPECIES
+    o.flags = flags
+    o.x_fx = (parent.x_fx >> 8) << 8
+    o.y_fx = (parent.y_fx >> 8) << 8
+    o.hp = 1
+    o.max_hp = 1
+    o.damage = 1
+    o.attack_flag = flags & 0x03         # $0B
+    o.body_flags = flags & 0x30          # $0A
+    o.anim_id = (((flags & 0x0C) >> 2) + 2) << 1
+    o.vy_fx = 0x0080 if (flags & 0x80) else 0
+    o.anim_phase = 0                     # $0C
+    o.timer = 0
+    if parent_offset:
+        off = -16 if not (parent.move_dir & 0x02) else 16
+        o.x_fx += off * 256
+        o.y_fx += 37 * 256               # $ECDA: +$25
+    return o
+
+
+def _b39_update(pool: ObjectPool, o: Object, level, player) -> None:
+    """$85:AEC0 update: optional rise, $0C toggle, free after 32 frames."""
+    if o.flags & 0x80:
+        o.y_fx -= o.vy_fx                # $808C99
+    if o.flags & 0x40:
+        o.anim_phase ^= 0xFF
+    o.timer += 1
+    if o.timer >= B39_LIFETIME:
+        o.active = False
+
+
 PIT_CORE_SPECIES = 0x69
 PIT_BODY_SPECIES = 0x6B
 PIT_EYE_SPECIES = 0x6C
@@ -5351,6 +5403,8 @@ def objects_update(pool: ObjectPool, level, player) -> None:
                 _b75_update(pool, o, level, player)
             elif o.species == B78_SPECIES:
                 _b78_update(pool, o, level, player)
+            elif o.species == B39_SPECIES:
+                _b39_update(pool, o, level, player)
             elif o.species == MIMIC_SPECIES:
                 _mimic_update(pool, o, level, player)
             else:

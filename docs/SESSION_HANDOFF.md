@@ -1697,3 +1697,10 @@ o `$74` (e filhos `$76/$77/$78/$39`) para o usar.
 `dcpy/object.py`: `B78_*`, `_spawn_b78`, `_b78_update`; `Object.parent_obj`,
 `pool.boss74_1dd6`; `tools/check_bullet78.py` PASS; regressão completa PASS (commit `e634433`). Falta `$39`
 (`85:AE83`), `$76`/`$77` e o próprio `$74`.
+
+## F1 — `$39` (projéctil ascendente do `$74`) portado (2026-12-20)
+
+`dcpy/object.py`: `_spawn_b39`/`_b39_update` (flags `$03`, subida
+`y -= $22`, toggle `$0C`, vida 32 updates medida na take, colocação do estado
+20 com `parent_offset`); `tools/check_bullet39.py` PASS na regressão. Faltam
+`$76/$77` e o `$74`.
