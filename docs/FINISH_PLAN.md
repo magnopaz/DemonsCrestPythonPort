@@ -214,7 +214,7 @@ o afloramento fora-do-mundo `$61` da 31 passou a ser reportado como
 "stray" pelo `audit_campaign.py` (qualquer registo ROM fora do mundo é
 inerte, seja qual for a espécie). `check_objects` 29/80 handlers, `unknown`
 555 → 421, 53 espécies com placeholder; `finish_status.py` regenerado.
-Falta: `$79` (5), `$74` (1), filho/estado 8 do `$65`, arte, lock, `check_stage.py`.
+Falta: `$74` (2 registos: áreas 9 e 64; boss de 16 estados com filhos `$76/$77`), filho/estado 8 do `$65`, arte, lock, `check_stage.py`.
 
 **Feito (2026-12-18):** `$7D` portado — `_spawn_zombie`/`_zombie_update` com os
 6 estados do `$83:E43A` e animações medidas por poll de WRAM; `check_zombie.py`

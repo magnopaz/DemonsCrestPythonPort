@@ -1645,4 +1645,4 @@ peças do Belth + controlador = 30) não cabia e o controlador não nascia.
   os estados; fireball ($2E=1) dispara o ramo normal.
 - `SPECIES_KIND_MAP[0x79]="enemy"`, 35 registos retipados; handlers 32/80,
   unknown 348. `tools/check_skull79.py` PASS; falta `$74` e arte.
-- Regressão completa após `$79`: ver `run_regression.py` (em curso).
+- Regressão completa PASS (2026-12-20, commit `5e8fba5`); falta `$74` e arte.
