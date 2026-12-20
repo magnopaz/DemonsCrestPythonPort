@@ -199,3 +199,37 @@ desta janela de poll; o census de slots precisa de ser repetido com `--from`).
 O poll completo (g14075..g23000, que inclui as mortes do jogador em (1905,332)
 e (1952,332)) ainda não foi feito: o replay até g10500 levou ~175 s; guardar
 um save no g14000 com `tools/audio/save_from_take.py` tornaria o resto rápido.
+
+
+### Poll completo a partir do save g14000 (2026-12-20)
+
+`tools/audio/save_from_take.py --frame 14000` gerou `build/saves/boneyard_14000.sav`
+(315 KB, frame 14005, área 9, jogador (1861,332)); o replay do sufixo
+g14000..g22202 com esse save encheu `/tmp/poll74b.csv` (7557 linhas, 236
+amostras do `$74`). Contagem de espécies no pool: `$75` 3786 linhas-amostra,
+`$39` 2474, `$78` 562, `$77` 253, `$76` 245, `$74` 236.
+
+Sequência de estados do `$74` (slot 8; `st/#$38/#$39/#$3C/#$3D/#$3F/#$42/#$49`):
+```
+14002 34  #38=3 #39=11 #3C=1 #3D=6 #3F=0 #42=0 #49=160
+14027 36  #38=2 #39=4  #3C=1 #3D=6 #3F=0F
+14052 30  #38=3 #39=2  #3C=1 #3D=6 #3F=0
+14127 04  #38=1 #39=2  #3C=1 #3D=2D
+14227 10  #38=4 #39=0                  (x7, #49 muda 237->241)
+14277 04  ...
+14527 06  #38=2 #3C=1 #3D=32
+14627 14  #38=0
+14652 10  #38=4 #39=1
+14727 04 ... 14752 06 ... 14852 06 ... 14877 14 ... 14902 06 ...
+14952 04 ... 15002 26 #38=5 ... 15052 28 #38=1 #42=1 ...
+15077 06 ... 15127 06 ... 15152 14 ... 15177 04 ... 15202 04 ...
+15227 04 ... 15302 10 ... 15377 04 ... 15427 06 ... 15477 14 ...
+15502 06 ... 15552 04 ... 15602 20 #38=3 #49=241 ...
+15727 22 #3F=2E ... 15777 22 #3F=01 ...
+15827 06 ... 15877 04 ... 15927 06 ...
+16002..19877  repetição 04/06/10/14/20/22/26/28 (ver CSV)
+```
+O `$74` sai do pool depois de g19877 (junto com os filhos `$76` até 20102 e
+`$77` até 20302) — provável fim de luta/morte do boss na take; os `$75`/`$78`/
+`$39` continuam até ao fim da janela. `$77` fica em (pai-2, pai-2) e o `$76`
+em (pai-1, pai-1) em todas as amostras.
