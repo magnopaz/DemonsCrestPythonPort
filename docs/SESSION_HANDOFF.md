@@ -1740,3 +1740,9 @@ PASS parcial na regressão. Retype/check_stage ainda NÃO (faltam estados
 transição 34→36 (queda/aterrar) e 36→32 (estado `$20` inerte por agora).
 `tools/check_boss74.py` PASS. Falta `$EB29` (estado 32) e restantes
 `$EB88..$EE7B` + hit scan/aux.
+
+## F1 — `$74` estados 32/30 (2026-12-20)
+
+`_b74_state32`, `_b74_state30`, `_b74_ebc3`, `_b74_select_eb88`
+(`B74_EB88_STATE/EA70/EACB`); `check_boss74.py` PASS. Falta `$EB88` corpo
+(estados 4/6/16/18), `$EC69..$EE7B`, hit scan/aux e retype.

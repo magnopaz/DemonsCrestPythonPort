@@ -215,6 +215,42 @@ def unit_pass() -> list[str]:
     if o.bounce_fx != 4 or o.hops != 1 or o.state != 0x24:
         errors.append(f"state36 $39 reload/toggle {o.bounce_fx}/"
                       f"{o.hops}/{o.state:#x}")
+
+    # ---- state 32 ($EB29): state->30, child counters, anim 6 ------------
+    o.state = 0x20
+    o.anim_id = 0
+    o.timer = 99
+    c77.hops, c76.state, c76.bounce_fx = 3, 0, 0
+    _b74_update(pool, o, level2, pl)
+    if (o.state != 0x1E or o.timer != 0 or c77.hops != 4 or
+            c76.state != 0x1A or c76.bounce_fx != 1 or o.anim_id != 6):
+        errors.append(f"state32 state/timer/c77/c76/anim "
+                      f"{o.state:#x}/{o.timer}/{c77.hops}/{c76.state:#x}/"
+                      f"{c76.bounce_fx}/{o.anim_id}")
+
+    # ---- state 30 ($EB4B): wait approx. 60 frames, then $EB88 setup ----
+    o.attack_flag = 0x40
+    o.move_dir = 2
+    o.phase = 0
+    o.hops = 0
+    for _ in range(59):
+        _b74_update(pool, o, level2, pl)
+    if o.state != 0x1E:
+        errors.append(f"state30 fired early at timer {o.timer}")
+    _b74_update(pool, o, level2, pl)
+    # $EB88 tail (no-carry probe): $38 1->2 -> state 6, $3C=0x32, $4B=0x19,
+    # $20=0x4B, $09 ^= 3, $3B=1, child77 $38++.
+    if (o.state != 0x06 or o.hops != 2 or o.spit_cd != 0x32 or
+            o.tail_b != 0x19 or o.vx_fx != 0x4B or o.move_dir != 1 or
+            o.phase != 1 or o.anim_table != 0xEA8C or o.anim_id != 0x0C or
+            o.burst != 2 or c76.state != 0x12 or c76.hops != 1 or
+            c77.hops != 5 or o.tail != 0x12):
+        errors.append(f"state30 trigger state/$38/$3C/$4B/$20/$09/$3B/"
+                      f"$28/$0D/$3A/c76/c77/$37 {o.state:#x}/{o.hops}/"
+                      f"{o.spit_cd:#x}/{o.tail_b:#x}/{o.vx_fx:#x}/"
+                      f"{o.move_dir}/{o.phase}/{o.anim_table:#x}/"
+                      f"{o.anim_id:#x}/{o.burst}/{c76.state:#x}/"
+                      f"{c76.hops}/{c77.hops}/{o.tail:#x}")
     return errors
 
 
@@ -225,8 +261,7 @@ def main() -> int:
         for e in errors:
             print("  -", e)
         return 1
-    print("boss74: PASS (slice: init/children/state0/2 + state34/36 "
-          "countdown, gravity, landing carry -> 36 -> 32; states 32+ pending)")
+    print("boss74: PASS (slice: init/children/state0/2/34/36/32/30 + \$EB88 setup tail; states 4..28 pending)")
     return 0
 
 

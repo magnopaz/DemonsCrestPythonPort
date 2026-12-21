@@ -350,3 +350,17 @@ seguinte; carry → estado `$24`, `$3F=$1E`, `$39=4`); sempre `_b74_gravity`
 dec; a 0 → estado `$20`, `$2A=$EA7C`; `$39` dec, a 0 recarrega 4 e toggle
 `$38`. `tools/check_boss74.py` PASS; estado `$20/$04..$24`, hit scan e
 aux continuam pendentes.
+
+
+### `$74` estados 32/30 e cauda `$EB88` (2026-12-20)
+
+`_b74_state32` (`$EB29`): estado `$1E`, `$77.$38++`, `$76.$05=$1A` e
+`$76.$39++`, anim 6, `$808CBF` (sem movimento neste slice). `_b74_state30`
+(`$EB4B`): espera `$0F==$0E` aproximada por 60 frames; depois `$37=$12`,
+`$00 ^= $40`, `$38=1`, `$76.$38=1/$39++/$05=$12`, `$3A=2`, e chama
+`_b74_ebc3` (`$83:EBC3..$EC15`) — `$3B++`, `$3C=$2D`, `$4B=$16`, `$20=$70`,
+sonda `$EAAF` (aproximada sem carry) → `$20=$4B`, `$38++`, `$3C=$32`,
+`$4B=$19`, `$09 ^= 3`, selecção por `$38` via `$EABF/$EA70/$EACB`
+(`B74_EB88_STATE/EA70/EACB`), `$77.$38++`. `tools/check_boss74.py` PASS
+(estado 32→30→6, tabelas). Estados `$04..$28` (incluindo o corpo `$EB88`) e
+hit scan/aux pendentes.

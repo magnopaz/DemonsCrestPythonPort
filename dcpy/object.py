@@ -3577,8 +3577,78 @@ def _b74_state36(pool: ObjectPool, o: Object, level, player) -> None:
     _b74_sync_children(pool, o)
 
 
+B74_EB88_STATE = (0x0E, 0x04, 0x06, 0x08, 0x0A, 0x0C)   # $EABF bytes
+B74_EA70 = (0xEA8C, 0xEA8C, 0xEA8C, 0xEA8C, 0xEA90, 0xEA94)  # words
+B74_EACB = (0x0A, 0x00, 0x0C, 0x06, 0x04, 0x02)           # words $EACB
+B74_STATE30_WAIT = 60              # approx. of the $0F==$0E cursor wait
+
+
+def _b74_select_eb88(pool: ObjectPool, o: Object) -> None:
+    """$EBF4 tail: state/anim table indexed by $38 ($EB88 block)."""
+    idx = o.hops if o.hops < len(B74_EB88_STATE) else 0
+    o.state = B74_EB88_STATE[idx]
+    o.anim_table = B74_EA70[idx]
+    o.anim_id = B74_EACB[idx]
+
+
+def _b74_ebc3(pool: ObjectPool, o: Object, level, player) -> None:
+    """$83:EBC3..$EC15 body of the $EB88 block (also called by state 30).
+
+    Probe $EAAF is approximated as 'no carry' for now.
+    """
+    o.phase = (o.phase + 1) & 0xFF        # inc $3B
+    o.spit_cd = 0x2D                      # $3C
+    o.tail_b = 0x16                       # $4B = $3C >> 1
+    o.vx_fx = 0x70                        # $20
+    # $809CA4 with Y=$EAAF: no carry in this slice -> $20=0x4B, $38++, ...
+    o.vx_fx = 0x4B
+    o.hops = (o.hops + 1) & 0xFF
+    o.spit_cd = 0x32
+    o.tail_b = 0x19
+    o.move_dir ^= 0x03
+    _b74_select_eb88(pool, o)
+    c77 = pool.boss74_child77
+    if c77 is not None and c77.active:
+        c77.hops = (c77.hops + 1) & 0xFF
+
+
+def _b74_state32(pool: ObjectPool, o: Object, level, player) -> None:
+    """$83:EB29: hand off to state 30 and advance the two children."""
+    o.state = 0x1E
+    o.timer = 0
+    c77 = pool.boss74_child77
+    if c77 is not None and c77.active:
+        c77.hops = (c77.hops + 1) & 0xFF
+    c76 = pool.boss74_child76
+    if c76 is not None and c76.active:
+        c76.state = 0x1A
+        c76.bounce_fx = (c76.bounce_fx + 1) & 0xFF
+    o.anim_id = 0x06
+    _b74_sync_children(pool, o)
+
+
+def _b74_state30(pool: ObjectPool, o: Object, level, player) -> None:
+    """$83:EB4B: wait $0F==$0E (timer approx.), then enter the $EB88 block."""
+    o.timer += 1
+    if o.timer < B74_STATE30_WAIT:
+        _b74_sync_children(pool, o)
+        return
+    # $EB51..$EB84
+    o.tail = 0x12                         # $37 = $12 (sound/timer id)
+    o.attack_flag ^= 0x40                 # lda $00; eor #$40; sta $00
+    o.hops = 1                            # $38 = 1
+    c76 = pool.boss74_child76
+    if c76 is not None and c76.active:
+        c76.hops = 1                      # child $1DD0 $38 = 1
+        c76.bounce_fx = (c76.bounce_fx + 1) & 0xFF
+        c76.state = 0x12                  # $05 = $12
+    o.burst = 2                           # $3A = 2
+    _b74_ebc3(pool, o, level, player)
+    _b74_sync_children(pool, o)
+
+
 def _b74_update(pool: ObjectPool, o: Object, level, player) -> None:
-    """$83:E94B update dispatch (ported slice: 0, 2, 34, 36)."""
+    """$83:E94B update dispatch (ported slice: 0, 2, 34, 36, 32, 30)."""
     # Secondary $83:E8DF runs after update in the ROM: child position copy
     # and (when ported) the hit scan/HP flash.  Sync is done per state too.
     if o.state == 0x00:
@@ -3589,8 +3659,12 @@ def _b74_update(pool: ObjectPool, o: Object, level, player) -> None:
         _b74_state34(pool, o, level, player)
     elif o.state == 0x24:
         _b74_state36(pool, o, level, player)
+    elif o.state == 0x20:
+        _b74_state32(pool, o, level, player)
+    elif o.state == 0x1E:
+        _b74_state30(pool, o, level, player)
     else:
-        # states 32/4/6/8/10/12/14/16/18/20/22/24/26/28 not ported yet
+        # states 4/6/8/10/12/14/16/18/20/22/24/26/28 not ported yet
         pass
     _b74_sync_children(pool, o)
 
