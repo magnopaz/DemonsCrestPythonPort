@@ -380,3 +380,27 @@ para EBC3, senão EBF4); `$3A==0` → `$3A=4`; EBC3 (`_b74_ebc3`).
 `tools/check_boss74.py` PASS (match/mismatch, tail wait, EED2 caminhos);
 estados `$08/$0A/$0C/$0E/$14/$16/$1A/$1C/$1E/$20/$22/$24/$26/$28` e hit
 scan/aux pendentes.
+
+
+### `$74` restantes estados (8/10/12/14/20/22/24/26/28) — port aproximado (2026-12-20)
+
+- `_b74_state8` (`$EC5B`): `vx=$0400`, estado 20.
+- `_b74_state10` (`$ED5D`): esperas de cursor (`$0F<4/$0F<6/$0F==$0C`)
+  aproximadas por 20 frames → estado 4.
+- `_b74_state12` (`$EDB2`): `$3E` 0/1 por RNG (`&F0 >= A0`) → estado 24.
+- `_b74_state14` (`$EE7B`): script de cursor/`$EB01`; aproximação espera 18
+  frames, copia `$09` aos filhos, toggle de `$0A` e estado 4.
+- `_b74_state20` (`$EC69`): aproximação da espera `$0F==$16/$0E==$7F` (18
+  frames) → 3 `$78` (`$38=$2A..2C`) + `$28=$EA90` + `$76.$3A++`; `$4C` 3→1
+  spawna `$39` flags `$B8` com `parent_offset`; aos 36 frames → estado 22 com
+  `$76.$05=$14`, `$3F=$39`, anim 8, `$28=$EA8C`.
+- `_b74_state22` (`$ED53`): `$3F` dec → estado 4.
+- `_b74_state24` (`$EDD1`): `$2A=$EA80`; a 18 frames → estado 26, `y-=8px`,
+  `$3E<<=1`, `$22=$06ED`, `$20=$0180`, `$28=$EA8C`.
+- `_b74_state26` (`$EE0C`): queda; carry → `_b74_spawn_efd7` (5 `$75` flags 0
+  em `y+32px`, `$38` 4..0), estado 28, `$3F=2`, `$38=0`.
+- `_b74_state28` (`$EE32`): aproximação 20 frames → `$2A=$EA7C`, `y-=12px`,
+  estado 4.
+`tools/check_boss74.py` PASS cobre agora todos os 19 slots de estado.
+Pendentes: hit scan/HP/secundário (`$E8DF`), aux `$E77A`, cursores reais
+(`$0F/$0E`), `EF3E/EF53` reais, `829CA4` real, retype/check_stage.

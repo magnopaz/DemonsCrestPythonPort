@@ -1752,3 +1752,9 @@ transição 34→36 (queda/aterrar) e 36→32 (estado `$20` inerte por agora).
 `_b74_state_eb88`, `_b74_ec16`, `_b74_eed2` (tabelas EED2), `_b74_probe_level`;
 `check_boss74.py` PASS. Faltam estados 8/10/12/14/20/22/24/26/28, hit scan,
 aux e retype.
+
+## F1 — `$74` todos os 19 estados (aproximados) (2026-12-20)
+
+Estados 8/10/12/14/20/22/24/26/28 implementados com esperas de cursor
+aproximadas (`B74_STATE*_WAIT`), EFD7, `$78/$39`; `check_boss74.py` PASS
+todos os slots. Falta hit scan/HP, aux `$E77A`, retype/check_stage.

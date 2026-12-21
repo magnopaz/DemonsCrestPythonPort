@@ -20,7 +20,7 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from dcpy.object import (B74_EB88_STATE, B74_SPECIES, B74_SPAWN_X, B74_SPAWN_Y, B74_VY_LEAP,
+from dcpy.object import (B74_EB88_STATE, B74_SPECIES, B74_SPAWN_X, B74_SPAWN_Y, B74_VY_LEAP, B75_VX,
                          B75_SPECIES, B76_SPECIES, B77_SPECIES, ObjectPool,
                          _b74_update, _spawn_b74)
 
@@ -308,6 +308,125 @@ def unit_pass() -> list[str]:
                           f"{o.state:#x}")
     elif o.state != B74_EB88_STATE[o.hops]:
         errors.append(f"EED2 val{o.hops} did not select matching state")
+    # ---- states 8/10/12/14/20/22/24/26/28 -----------------------------
+    # state 8 -> 20, sets vx $0400, timer/tail_a reset.
+    o.state = 0x08
+    o.vx_fx = 0
+    _b74_update(pool, o, level2, pl)
+    if (o.state != 0x14 or o.vx_fx != 0x0400 or o.timer != 0 or
+            o.tail_a != 0):
+        errors.append(f"state8->20 state/vx/timer/tail_a "
+                      f"{o.state:#x}/{o.vx_fx:#x}/{o.timer}/{o.tail_a}")
+
+    # state 10 and state 14 approximate cursor waits -> state 4.
+    o.state = 0x0A
+    o.timer = 0
+    for _ in range(20):
+        _b74_update(pool, o, level2, pl)
+    if o.state != 0x04:
+        errors.append(f"state10 did not reach 4: {o.state:#x}")
+    o.state = 0x0E
+    o.hide_timer = 0
+    bf = o.body_flags
+    for _ in range(18):
+        _b74_update(pool, o, level2, pl)
+    if o.state != 0x04 or o.body_flags != (bf ^ 0x40):
+        errors.append(f"state14 did not reach 4/toggle $0A "
+                      f"{o.state:#x}/{o.body_flags:#x}")
+
+    # state 12 -> 24 (RNG $3E 0/1), state 24 -> 26 dive setup.
+    o.state = 0x0C
+    o.anim_phase = 5
+    o.hide_timer = 0
+    _b74_update(pool, o, level2, pl)
+    if o.state != 0x18 or o.anim_phase not in (0, 1):
+        errors.append(f"state12->24 $3E {o.state:#x}/{o.anim_phase}")
+    o.state = 0x18
+    o.hide_timer = 0
+    o.anim_phase = 1
+    o.y_fx = 300 * 256
+    o.vy_fx = 0
+    o.vx_fx = 0
+    o.anim_table = 0
+    for _ in range(18):
+        _b74_update(pool, o, level2, pl)
+    if (o.state != 0x1A or o.anim_phase != 2 or o.vy_fx != 0x06ED or
+            o.vx_fx != 0x0180 or o.anim_table != 0xEA8C or
+            o.y_fx != 292 * 256):
+        errors.append(f"state24->26 state/$3E/$22/$20/$28/y "
+                      f"{o.state:#x}/{o.anim_phase}/{o.vy_fx:#x}/"
+                      f"{o.vx_fx:#x}/{o.anim_table:#x}/{o.y_fx // 256}")
+
+    # state 26 landing -> EFD7 (5 flags-0 $75 at parent y+32),
+    # state 28 with $3F=2, $38=0.
+    before = len([c for c in pool.slots
+                  if c.active and c.species == B75_SPECIES and c.flags == 0])
+    o.state = 0x1A
+    o.vy_fx = -0x100
+    o.y_fx = 319 * 256
+    o.x_fx = 1900 * 256
+    _b74_update(pool, o, level2, pl)
+    after = [c for c in pool.slots
+             if c.active and c.species == B75_SPECIES and c.flags == 0]
+    if (o.state != 0x1C or o.anim_frame != 2 or o.hops != 0 or
+            len(after) < before + 5):
+        errors.append(f"state26 landing state/$3F/$38/children "
+                      f"{o.state:#x}/{o.anim_frame}/{o.hops}/"
+                      f"{len(after) - before}")
+    else:
+        new5 = [c for c in after if c.x_fx == 1900 * 256 and
+                c.y_fx == 352 * 256]
+        if len(new5) < 5:
+            errors.append(f"EFD7 children at wrong x/y: {len(new5)}")
+        idx_vel = sorted(c.vx_fx for c in new5[-5:])
+        if idx_vel != sorted(B75_VX[:5]):
+            errors.append(f"EFD7 child indices/velocities {idx_vel}")
+
+    # state 28 -> 4, $2A=$EA7C, y -= 12 px.
+    o.state = 0x1C
+    o.hide_timer = 0
+    o.anim_frame = 3
+    o.anim_ptr = 0
+    o.y_fx = 300 * 256
+    for _ in range(20):
+        _b74_update(pool, o, level2, pl)
+    if (o.state != 0x04 or o.anim_ptr != 0xEA7C or
+            o.y_fx != 288 * 256):
+        errors.append(f"state28 state/$2A/y {o.state:#x}/"
+                      f"{o.anim_ptr:#x}/{o.y_fx // 256}")
+
+    # state 20: at wait spawns 3 $78 + $39, at end -> 22/children.
+    c76.move_dir = 2
+    o.move_dir = 2
+    o.state = 0x14
+    o.timer = 0
+    o.tail_a = 0
+    o.tail_c = 0
+    o.tail = 0
+    n78 = len([c for c in pool.slots
+               if c.active and c.species == 0x78])
+    n39 = len([c for c in pool.slots
+               if c.active and c.species == 0x39])
+    for _ in range(18):
+        _b74_update(pool, o, level2, pl)
+    n78b = len([c for c in pool.slots if c.active and c.species == 0x78])
+    n39b = len([c for c in pool.slots if c.active and c.species == 0x39])
+    if n78b != n78 + 3 or n39b < n39 + 1 or o.tail_a != 1:
+        errors.append(f"state20 volley $78/$39/tail_a "
+                      f"{n78b - n78}/{n39b - n39}/{o.tail_a}")
+    for _ in range(18):
+        _b74_update(pool, o, level2, pl)
+    if (o.state != 0x16 or o.anim_frame != 0x39 or o.anim_id != 0x08 or
+            c76.state != 0x14 or c76.burst != 0):
+        errors.append(f"state20 end state/$3F/anim/c76 "
+                      f"{o.state:#x}/{o.anim_frame:#x}/{o.anim_id:#x}/"
+                      f"{c76.state:#x}/{c76.burst}")
+    # state 22 countdown -> state 4.
+    o.state = 0x16
+    o.anim_frame = 1
+    _b74_update(pool, o, level2, pl)
+    if o.state != 0x04:
+        errors.append(f"state22 did not return to 4: {o.state:#x}")
     return errors
 
 
@@ -318,7 +437,7 @@ def main() -> int:
         for e in errors:
             print("  -", e)
         return 1
-    print("boss74: PASS (slice: init/children/state0/2/34/36/32/30 + EB88 body states 4/6/16/18; remaining 8..28 pending)")
+    print("boss74: PASS (all 19 state slots exercised: init/0/2/4/6/8/10/12/14/16/18/20/22/24/26/28/30/32/34/36; cursor waits approximated)")
     return 0
 
 

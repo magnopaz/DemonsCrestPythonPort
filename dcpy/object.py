@@ -3589,6 +3589,9 @@ def _b74_select_eb88(pool: ObjectPool, o: Object) -> None:
     o.state = B74_EB88_STATE[idx]
     o.anim_table = B74_EA70[idx]
     o.anim_id = B74_EACB[idx]
+    if o.state in (0x08, 0x0A, 0x0C, 0x0E):
+        o.timer = 0
+        o.hide_timer = 0
 
 
 def _b74_ebc3(pool: ObjectPool, o: Object, level, player) -> None:
@@ -3650,6 +3653,12 @@ B74_EED2_TABLES = ((0x03, 0x04, 0x05, 0x04),   # $EAED (far)
                    (0x01, 0x03, 0x03, 0x05),   # $EAF1 (mid)
                    (0x01, 0x03, 0x05, 0x05))   # $EAF5 (near)
 B74_EB88_WAIT = 24                 # approx. of the $0F==6 cursor reset
+B74_STATE10_WAIT = 20              # approx. of the $ED5D cursor sequence
+B74_STATE14_WAIT = 18              # approx. of the $EE7B cursor script
+B74_STATE20_VOLLEY = 18            # approx. of $0E==$7F at cursor $16
+B74_STATE20_END = 36               # approx. transition to state 22
+B74_STATE24_WAIT = 18              # approx. of $0F==6 at $EDD1
+B74_STATE28_WAIT = 20              # approx. of $0F==$1C/$0E==1
 
 
 def _b74_probe_level(o: Object, player) -> int:
@@ -3742,6 +3751,165 @@ def _b74_ebc3_child(pool: ObjectPool) -> None:
         c77.hops = (c77.hops + 1) & 0xFF
 
 
+def _b74_spawn_efd7(pool: ObjectPool, o: Object) -> None:
+    """$83:EFD7: 5 flags-0 $75 at parent y+32px, $38 = 4..0."""
+    y = ((o.y_fx >> 8) + 0x20) & 0xFFFFFF
+    for idx in (4, 3, 2, 1, 0):
+        c = _spawn_b75(pool, o, flags=0, index=idx, move_dir=o.move_dir,
+                       body_flags=o.body_flags)
+        if c is not None:
+            c.x_fx = (o.x_fx >> 8 & 0xFFFFFF) << 8
+            c.y_fx = y << 8
+
+
+def _b74_state8(pool: ObjectPool, o: Object, level, player) -> None:
+    """$83:EC5B: $20=$0400 and straight to state 20."""
+    o.vx_fx = 0x0400
+    o.state = 0x14
+    o.timer = 0
+    o.tail_a = 0                      # $4A flag: volley already spawned
+    _b74_sync_children(pool, o)
+
+
+def _b74_state10(pool: ObjectPool, o: Object, level, player) -> None:
+    """$83:ED5D: cursor waits; approximation -> state 4 after 20 frames."""
+    o.timer += 1
+    if o.timer >= B74_STATE10_WAIT:
+        o.state = 0x04
+        o.timer = 0
+    _b74_sync_children(pool, o)
+
+
+def _b74_state12(pool: ObjectPool, o: Object, level, player) -> None:
+    """$83:EDB2: random 0/1 in $3E on entry from state 10, then state 24."""
+    ap = o.anim_phase
+    if ap not in (0, 1):
+        o.anim_phase = 0
+        r = _boss74_rng(pool) & 0xF0
+        if r >= 0xA0:
+            o.anim_phase = 1
+    o.state = 0x18
+    o.hide_timer = 0
+    o.timer = 0
+    _b74_sync_children(pool, o)
+
+
+def _b74_state14(pool: ObjectPool, o: Object, level, player) -> None:
+    """$83:EE7B: animation/cursor script; approximation -> state 4."""
+    o.hide_timer += 1
+    if o.hide_timer >= B74_STATE14_WAIT:
+        # cursor==0/$0E==8 path: copy $09 to children, toggle $0A, state 4
+        for attr in ("boss74_child76", "boss74_child77"):
+            c = getattr(pool, attr, None)
+            if c is not None and c.active:
+                c.move_dir = o.move_dir
+        o.body_flags ^= 0x40
+        o.state = 0x04
+        if o.anim_table == 0xEA98:
+            o.anim_table = 0xEA8C
+    _b74_sync_children(pool, o)
+
+
+def _b74_state20(pool: ObjectPool, o: Object, level, player) -> None:
+    """$83:EC69: 3 $78 satellites + periodic $39; then state 22."""
+    o.timer += 1
+    c76 = pool.boss74_child76
+    # $EC8F when cursor reaches $16 and $0E==$7F: satellites + $39 stream.
+    if o.tail_a == 0 and o.timer >= B74_STATE20_VOLLEY:
+        if player is not None:
+            right = getattr(player, "x", fx_to_float(o.x_fx)) >= \
+                fx_to_float(o.x_fx)
+            o.move_dir = (o.move_dir & ~0x03) | (0x01 if right else 0x02)
+        if c76 is not None and c76.active:
+            if o.move_dir != c76.move_dir:
+                c76.burst = 0
+                o.state = 0x04
+                _b74_sync_children(pool, o)
+                return
+            c76.burst = (c76.burst + 1) & 0xFF
+        o.anim_table = 0xEA90
+        for i in range(3):
+            _spawn_b78(pool, o, index=0x2A + i)
+        o.tail_a = 1
+        o.tail_c = 1                  # $4C = 1
+    if o.tail_a:
+        o.tail_c = (o.tail_c - 1) & 0xFF
+        if o.tail_c == 0:
+            o.tail_c = 3              # $4C = 3
+            _spawn_b39(pool, o, flags=0xB8, parent_offset=True)
+    if o.timer >= B74_STATE20_END:
+        # $ED0B: children counters and state 22.
+        c77 = pool.boss74_child77
+        if c77 is not None and c77.active:
+            c77.hops = (c77.hops + 1) & 0xFF
+        if c76 is not None and c76.active:
+            c76.bounce_fx = (c76.bounce_fx + 1) & 0xFF
+            c76.burst = 0
+            c76.state = 0x14
+        o.state = 0x16                # 22
+        o.anim_frame = 0x39
+        o.anim_id = 0x08
+        o.anim_table = 0xEA8C
+        o.timer = 0
+    _b74_sync_children(pool, o)
+
+
+def _b74_state22(pool: ObjectPool, o: Object, level, player) -> None:
+    """$83:ED53: $3F countdown then state 4."""
+    o.anim_frame = (o.anim_frame - 1) & 0xFFFF
+    if o.anim_frame == 0:
+        o.state = 0x04
+    _b74_sync_children(pool, o)
+
+
+def _b74_state24(pool: ObjectPool, o: Object, level, player) -> None:
+    """$83:EDD1: descent; cursor 6 -> state 26 with the dive parameters."""
+    o.anim_ptr = 0xEA80
+    o.hide_timer += 1
+    if o.hide_timer >= B74_STATE24_WAIT:
+        o.state = 0x1A                # 26
+        o.y_fx -= 8 * 256             # $34 -= 8 px
+        o.anim_phase = (o.anim_phase * 2) & 0xFF
+        o.vy_fx = 0x06ED              # $22
+        o.vx_fx = 0x0180              # $20 (overrides $EAFD read)
+        o.anim_table = 0xEA8C         # $28
+        o.timer = 0
+    _b74_sync_children(pool, o)
+
+
+def _b74_state26(pool: ObjectPool, o: Object, level, player) -> None:
+    """$83:EE0C: dive; when 808CBF carries -> EFD7 + state 28."""
+    carry = _b74_fall_carry(o, level)
+    if carry:
+        _b74_spawn_efd7(pool, o)
+        o.state = 0x1C                # 28
+        o.anim_frame = 2
+        o.hops = 0
+        o.hide_timer = 0
+        o.tail = 0                    # $49 = $00C4 (global, ignored)
+        o.timer = 0
+    else:
+        _b74_gravity(o)
+    _b74_sync_children(pool, o)
+
+
+def _b74_state28(pool: ObjectPool, o: Object, level, player) -> None:
+    """$83:EE32: cursor $1C/$0E=1 -> $2A=EA7C, y -= 12 px, state 4."""
+    o.hide_timer += 1
+    if o.hide_timer >= B74_STATE28_WAIT:
+        o.anim_ptr = 0xEA7C
+        o.y_fx -= 0x0C * 256
+        o.state = 0x04
+        o.hide_timer = 0
+        o.timer = 0
+    else:
+        o.anim_frame = (o.anim_frame - 1) & 0xFFFF
+        if o.anim_frame == 0:
+            o.anim_frame = 2
+            o.hops ^= 0x01
+    _b74_sync_children(pool, o)
+
+
 def _b74_update(pool: ObjectPool, o: Object, level, player) -> None:
     """$83:E94B update dispatch (ported slice: 0, 2, 4/6/16/18, 30..36)."""
     # Secondary $83:E8DF runs after update in the ROM: child position copy
@@ -3760,8 +3928,25 @@ def _b74_update(pool: ObjectPool, o: Object, level, player) -> None:
         _b74_state30(pool, o, level, player)
     elif o.state in (0x04, 0x06, 0x10, 0x12):
         _b74_state_eb88(pool, o, level, player)
+    elif o.state == 0x08:
+        _b74_state8(pool, o, level, player)
+    elif o.state == 0x0A:
+        _b74_state10(pool, o, level, player)
+    elif o.state == 0x0C:
+        _b74_state12(pool, o, level, player)
+    elif o.state == 0x0E:
+        _b74_state14(pool, o, level, player)
+    elif o.state == 0x14:
+        _b74_state20(pool, o, level, player)
+    elif o.state == 0x16:
+        _b74_state22(pool, o, level, player)
+    elif o.state == 0x18:
+        _b74_state24(pool, o, level, player)
+    elif o.state == 0x1A:
+        _b74_state26(pool, o, level, player)
+    elif o.state == 0x1C:
+        _b74_state28(pool, o, level, player)
     else:
-        # states 8/10/12/14/20/22/24/26/28 not ported yet
         pass
     _b74_sync_children(pool, o)
 
