@@ -364,3 +364,19 @@ sonda `$EAAF` (aproximada sem carry) → `$20=$4B`, `$38++`, `$3C=$32`,
 (`B74_EB88_STATE/EA70/EACB`), `$77.$38++`. `tools/check_boss74.py` PASS
 (estado 32→30→6, tabelas). Estados `$04..$28` (incluindo o corpo `$EB88`) e
 hit scan/aux pendentes.
+
+
+### `$74` corpo `$EB88` (estados 4/6/16/18) (2026-12-20)
+
+`_b74_state_eb88`: se `$3B != 0` chama `_b74_ec16` (cauda partilhada;
+aproximada: `$20=0`, espera 24 frames no lugar de `$0F==6` e limpa `$3B`
+em `hide_timer`); senão `$809E63` (facing -> `$09` + bit `40` de `$0A`),
+`$76.$39++/$05=$12`, `$38=0`; se `$09 != $76.$09` salta a selecção EBF4
+(estado por `$38`); senão `$38=1`; `$3A` dec (se 0 chama `_b74_eed2`:
+probes `$F002` aproximados por distância em 3 níveis 0/1/2, RNG nibble alto
+em 4 buckets contra tabelas `$EAED/$EAF1/$EAF5` [4 bytes cada], evita repetir
+`$47` até 3 tentativas, resultado em `$38` 1..5; se 1 → `inc $3A` e segue
+para EBC3, senão EBF4); `$3A==0` → `$3A=4`; EBC3 (`_b74_ebc3`).
+`tools/check_boss74.py` PASS (match/mismatch, tail wait, EED2 caminhos);
+estados `$08/$0A/$0C/$0E/$14/$16/$1A/$1C/$1E/$20/$22/$24/$26/$28` e hit
+scan/aux pendentes.

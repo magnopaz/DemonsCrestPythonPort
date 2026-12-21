@@ -1746,3 +1746,9 @@ transição 34→36 (queda/aterrar) e 36→32 (estado `$20` inerte por agora).
 `_b74_state32`, `_b74_state30`, `_b74_ebc3`, `_b74_select_eb88`
 (`B74_EB88_STATE/EA70/EACB`); `check_boss74.py` PASS. Falta `$EB88` corpo
 (estados 4/6/16/18), `$EC69..$EE7B`, hit scan/aux e retype.
+
+## F1 — `$74` estados 4/6/16/18 ($EB88) (2026-12-20)
+
+`_b74_state_eb88`, `_b74_ec16`, `_b74_eed2` (tabelas EED2), `_b74_probe_level`;
+`check_boss74.py` PASS. Faltam estados 8/10/12/14/20/22/24/26/28, hit scan,
+aux e retype.

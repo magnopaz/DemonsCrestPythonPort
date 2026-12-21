@@ -20,7 +20,7 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from dcpy.object import (B74_SPECIES, B74_SPAWN_X, B74_SPAWN_Y, B74_VY_LEAP,
+from dcpy.object import (B74_EB88_STATE, B74_SPECIES, B74_SPAWN_X, B74_SPAWN_Y, B74_VY_LEAP,
                          B75_SPECIES, B76_SPECIES, B77_SPECIES, ObjectPool,
                          _b74_update, _spawn_b74)
 
@@ -251,6 +251,63 @@ def unit_pass() -> list[str]:
                       f"{o.move_dir}/{o.phase}/{o.anim_table:#x}/"
                       f"{o.anim_id:#x}/{o.burst}/{c76.state:#x}/"
                       f"{c76.hops}/{c77.hops}/{o.tail:#x}")
+    # ---- state 4/6/16/18 ($EB88) body --------------------------------
+    o.state = 0x04
+    o.phase = 0
+    o.burst = 0
+    o.hops = 0
+    o.move_dir = 2
+    c76.move_dir = 2
+    c76.bounce_fx = 2
+    _b74_update(pool, o, level2, pl)
+    if (o.state != 0x06 or o.hops != 2 or o.phase != 1 or
+            o.burst != 4 or c76.state != 0x12 or c76.bounce_fx != 3 or
+            o.hide_timer != 0):
+        errors.append(f"EB88 match state/$38/$3B/$3A/c76 "
+                      f"{o.state:#x}/{o.hops}/{o.phase}/{o.burst}/"
+                      f"{c76.state:#x}/{c76.bounce_fx}")
+    state_before = o.state
+    _b74_update(pool, o, level2, pl)
+    if o.state != state_before or o.phase != 1 or o.hide_timer != 1:
+        errors.append(f"EB88 tail wait phase/timer {o.state:#x}/"
+                      f"{o.phase}/{o.hide_timer}")
+    for _ in range(30):
+        _b74_update(pool, o, level2, pl)
+        if o.phase == 0:
+            break
+    if o.phase != 0 or o.hide_timer < 24:
+        errors.append(f"EB88 tail did not clear $3B after wait "
+                      f"(phase {o.phase}, timer {o.hide_timer})")
+    c77h = c77.hops
+    o.state = 0x04
+    o.phase = 0
+    o.hops = 0
+    o.move_dir = 2
+    c76.move_dir = 1
+    _b74_update(pool, o, level2, pl)
+    if (o.state != 0x0E or o.anim_id != 0x0A or
+            o.anim_table != 0xEA8C or c77.hops != c77h + 1):
+        errors.append(f"EB88 mismatch state/anim/table/c77 "
+                      f"{o.state:#x}/{o.anim_id:#x}/{o.anim_table:#x}/"
+                      f"{c77.hops - c77h}")
+    c76.move_dir = 2
+    o.move_dir = 2
+    o.state = 0x04
+    o.phase = 0
+    o.burst = 1
+    o.hops = 0
+    o.anim_phase = 0
+    o.ret_timer = 0
+    o.bounce_fx = 0
+    _b74_update(pool, o, level2, pl)
+    if o.hops not in (1, 3, 4, 5):
+        errors.append(f"EED2 selection hops {o.hops} not in table values")
+    if o.hops == 1:
+        if o.burst != 1 or o.state != 0x06:
+            errors.append(f"EED2 val1 path burst/state {o.burst}/"
+                          f"{o.state:#x}")
+    elif o.state != B74_EB88_STATE[o.hops]:
+        errors.append(f"EED2 val{o.hops} did not select matching state")
     return errors
 
 
@@ -261,7 +318,7 @@ def main() -> int:
         for e in errors:
             print("  -", e)
         return 1
-    print("boss74: PASS (slice: init/children/state0/2/34/36/32/30 + \$EB88 setup tail; states 4..28 pending)")
+    print("boss74: PASS (slice: init/children/state0/2/34/36/32/30 + EB88 body states 4/6/16/18; remaining 8..28 pending)")
     return 0
 
 
