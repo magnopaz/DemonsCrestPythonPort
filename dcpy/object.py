@@ -3493,19 +3493,105 @@ def _b74_state2(pool: ObjectPool, o: Object, level, player) -> None:
     _b74_sync_children(pool, o)
 
 
+B74_FALL_FLOOR_SLACK = 12.0
+
+
+def _b74_gravity(o: Object) -> None:
+    """$808D03: vy -= ay (clamp -0x600), y -= vy."""
+    o.vy_fx = _s16(o.vy_fx - o.spike_ay)
+    if o.vy_fx < -0x0600:
+        o.vy_fx = -0x0600
+    o.y_fx -= o.vy_fx
+
+
+def _b74_fall_carry(o: Object, level) -> bool:
+    """Approximation of the $808CBF carry used by states 34/24/26.
+
+    Only when vy < 0 ($23 sign bit set).  Without the full $808BED helper we
+    test the floor under the next y and treat contact as carry.
+    """
+    if o.vy_fx >= 0:
+        return False
+    ny = o.y_fx - o.vy_fx
+    surf = level_floor_at(level, fx_to_float(o.x_fx),
+                          fx_to_float(ny) + 2.0)
+    if surf is not None and surf <= fx_to_float(o.y_fx) + B74_FALL_FLOOR_SLACK:
+        o.y_fx = float_to_fx(surf)
+        return True
+    return False
+
+
+def _b74_state34(pool: ObjectPool, o: Object, level, player) -> None:
+    """$83:EA7F: $3F countdown; on flight/landing -> state 36."""
+    if o.anim_frame != 0:
+        o.anim_frame = (o.anim_frame - 1) & 0xFFFF
+        if o.anim_frame != 0:
+            _b74_sync_children(pool, o)
+            return
+        # $EA8B: stz $42; inc $38; $39=$40; child $1DD2 $38++,
+        # child $1DD0 $39++, $05=$1E, anim 2.
+        o.saved_state = 0
+        o.hops = (o.hops + 1) & 0xFF
+        o.bounce_fx = 0x40
+        c77 = pool.boss74_child77
+        if c77 is not None and c77.active:
+            c77.hops = (c77.hops + 1) & 0xFF
+        c76 = pool.boss74_child76
+        if c76 is not None and c76.active:
+            c76.bounce_fx = (c76.bounce_fx + 1) & 0xFF
+            c76.state = 0x1E
+            c76.anim_id = 2
+    # $EAAA: if vy < 0 apply $808CBF; carry -> state 36 / $3F=0x1E / $39=4
+    if o.vy_fx < 0 and _b74_fall_carry(o, level):
+        o.state = 0x24
+        o.anim_frame = 0x1E
+        o.bounce_fx = 4
+    # $EACB: jsl $808D03 (always, also on the frame of the transition)
+    _b74_gravity(o)
+    # $EACF: dec $39; old $39 bit 3 and toggle $38 every frame while $39>0.
+    if o.bounce_fx != 0:
+        old = o.bounce_fx
+        o.bounce_fx = (o.bounce_fx - 1) & 0xFF
+        # eor $01 / lsr: the carry path only touches the global $00C4 timer.
+        o.hops ^= 0x01
+    _b74_sync_children(pool, o)
+
+
+def _b74_state36(pool: ObjectPool, o: Object, level, player) -> None:
+    """$83:EAF1: $3F countdown -> state 32, $2A=$EA7C; $39=4 toggles $38."""
+    if o.anim_frame != 0:
+        o.anim_frame = (o.anim_frame - 1) & 0xFFFF
+        if o.anim_frame == 0:
+            o.state = 0x20
+            o.anim_ptr = 0xEA7C
+            _b74_sync_children(pool, o)
+            return
+        if o.bounce_fx != 0:
+            o.bounce_fx = (o.bounce_fx - 1) & 0xFF
+            if o.bounce_fx == 0:
+                o.bounce_fx = 4
+                o.hops ^= 0x01
+        _b74_sync_children(pool, o)
+        return
+    # $3F already 0: the ROM dec wraps; keep the state inert for now.
+    _b74_sync_children(pool, o)
+
+
 def _b74_update(pool: ObjectPool, o: Object, level, player) -> None:
-    """$83:E94B update dispatch (ported slice: states 0 and 2)."""
+    """$83:E94B update dispatch (ported slice: 0, 2, 34, 36)."""
     # Secondary $83:E8DF runs after update in the ROM: child position copy
     # and (when ported) the hit scan/HP flash.  Sync is done per state too.
     if o.state == 0x00:
         _b74_state0(pool, o, level, player)
     elif o.state == 0x02:
         _b74_state2(pool, o, level, player)
-    elif o.state == 0x22:            # state 34: stored only for now
-        o.anim_frame = (o.anim_frame - 1) & 0xFFFF
-        o.y_fx -= o.vy_fx
-        o.vy_fx = _s16(o.vy_fx - o.spike_ay)
-        _b74_sync_children(pool, o)
+    elif o.state == 0x22:
+        _b74_state34(pool, o, level, player)
+    elif o.state == 0x24:
+        _b74_state36(pool, o, level, player)
+    else:
+        # states 32/4/6/8/10/12/14/16/18/20/22/24/26/28 not ported yet
+        pass
     _b74_sync_children(pool, o)
 
 

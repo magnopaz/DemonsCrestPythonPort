@@ -1733,3 +1733,10 @@ depois o `$74`.
 de queda; dispatch em `objects_init/objects_update`; `tools/check_boss74.py`
 PASS parcial na regressão. Retype/check_stage ainda NÃO (faltam estados
 `$04..$24`, hit scan, aux). Próximo: `$EA7F/$EAF1` (34/36) e depois `$04..$20`.
+
+## F1 — `$74` estados 34/36 (2026-12-20)
+
+`_b74_state34`/`_b74_state36`/`_b74_gravity`/`_b74_fall_carry` portados;
+transição 34→36 (queda/aterrar) e 36→32 (estado `$20` inerte por agora).
+`tools/check_boss74.py` PASS. Falta `$EB29` (estado 32) e restantes
+`$EB88..$EE7B` + hit scan/aux.

@@ -25,8 +25,17 @@ from dcpy.object import (B74_SPECIES, B74_SPAWN_X, B74_SPAWN_Y, B74_VY_LEAP,
                          _b74_update, _spawn_b74)
 
 
-def fake_level():
-    return SimpleNamespace(world_h=512, play_min_x=0, play_max_x=2048)
+def fake_level(floor_y=None):
+    w, h = 160, 48
+    attrs = [0] * (w * h)
+    if floor_y is not None:
+        cy = int(floor_y // 16)
+        for cx in range(w):
+            attrs[cy * w + cx] = 0xE1
+    return SimpleNamespace(
+        world_h=512, play_min_x=0, play_max_x=2048,
+        collision=SimpleNamespace(cell=16, width=w, height=h,
+                                  attrs=attrs))
 
 
 def player(x=1861.0, y=332.0):
@@ -139,11 +148,73 @@ def unit_pass() -> list[str]:
         errors.append(f"state 2->34 state/$3F/$2A/$22/$75 "
                       f"{o.state:#x}/{o.anim_frame:#x}/"
                       f"{o.anim_ptr:#x}/{o.vy_fx:#x}/{len(flags1)}")
-    # State 34 fall slice moves down with $22 (y +=? ROM $808CBF).
-    y0 = o.y_fx
+    # ---- state 34 ($EA7F): countdown -> zero block, gravity, $38 toggle
+    o.state = 0x22
+    o.anim_frame = 2
+    o.bounce_fx = 0
+    o.hops = 0
+    o.vy_fx = 0x0100
+    o.y_fx = 100 * 256
     _b74_update(pool, o, level, pl)
-    if o.y_fx == y0:
-        errors.append("state 34 fall slice did not move y")
+    if o.anim_frame != 1 or o.state != 0x22:
+        errors.append(f"state34 countdown {o.anim_frame:#x}/{o.state:#x}")
+    _b74_update(pool, o, level, pl)
+    # $3F hits 0: saved=0, hops++, $39=0x40; children updates; then 808D03.
+    # $EA8B inc $38 then $EACA toggles it again in the same frame -> 0;
+    # $39=$40 is then decremented by $EAD3 -> $3F.
+    if (o.saved_state != 0 or o.hops != 0 or o.bounce_fx != 0x3F or
+            c77.hops != 1 or c76.state != 0x1E or c76.anim_id != 2 or
+            c76.bounce_fx != 1):
+        errors.append(f"state34 zero block saved/hops/39/child "
+                      f"{o.saved_state}/{o.hops}/{o.bounce_fx}/"
+                      f"{c77.hops}/{c76.state:#x}/{c76.anim_id}/"
+                      f"{c76.bounce_fx}")
+    # gravity with positive vy ($23 bpl) skips 808CBF and applies 808D03.
+    if o.vy_fx != 0x0100 - 0x40:
+        errors.append(f"state34 gravity vy {o.vy_fx:#x}")
+    # Subsequent frame: while $39>0 it decrements and toggles $38.
+    o.bounce_fx = 5
+    o.hops = 0
+    o.anim_frame = 0
+    _b74_update(pool, o, level, pl)
+    if o.bounce_fx != 4 or o.hops != 1:
+        errors.append(f"state34 $39 toggle {o.bounce_fx}/{o.hops}")
+    # Landing carry: falling vy<0 over a floor -> state 36, $3F=0x1E, $39=4.
+    level2 = fake_level(floor_y=320)
+    o.state = 0x22
+    o.anim_frame = 0
+    o.bounce_fx = 0
+    o.vy_fx = -0x100
+    o.y_fx = 319 * 256
+    _b74_update(pool, o, level2, pl)
+    # Landing sets $39=4, then $EACF decrements it to 3 in the same frame.
+    if (o.state != 0x24 or o.anim_frame != 0x1E or o.bounce_fx != 3 or
+            o.y_fx < 320 * 256):
+        errors.append(f"state34 landing state/$3F/$39/y "
+                      f"{o.state:#x}/{o.anim_frame:#x}/{o.bounce_fx}/"
+                      f"{o.y_fx // 256}")
+
+    # ---- state 36 ($EAF1): $3F countdown -> state 32, $2A=$EA7C ----------
+    o.state = 0x24
+    o.anim_frame = 2
+    o.anim_ptr = 0
+    _b74_update(pool, o, level2, pl)
+    if o.state != 0x24 or o.anim_frame != 1:
+        errors.append("state36 counted down early")
+    _b74_update(pool, o, level2, pl)
+    if (o.state != 0x20 or o.anim_ptr != 0xEA7C or
+            o.anim_frame != 0):
+        errors.append(f"state36->32 state/$2A/$3F {o.state:#x}/"
+                      f"{o.anim_ptr:#x}/{o.anim_frame:#x}")
+    # $39=4 -> dec; at 0 reload 4 and toggle $38.
+    o.state = 0x24
+    o.anim_frame = 10
+    o.bounce_fx = 1
+    o.hops = 0
+    _b74_update(pool, o, level2, pl)
+    if o.bounce_fx != 4 or o.hops != 1 or o.state != 0x24:
+        errors.append(f"state36 $39 reload/toggle {o.bounce_fx}/"
+                      f"{o.hops}/{o.state:#x}")
     return errors
 
 
@@ -154,8 +225,8 @@ def main() -> int:
         for e in errors:
             print("  -", e)
         return 1
-    print("boss74: PASS (slice: init/children/state0 trigger/state2 ascent "
-          "+ $75 stream/transition to state34; remaining states pending)")
+    print("boss74: PASS (slice: init/children/state0/2 + state34/36 "
+          "countdown, gravity, landing carry -> 36 -> 32; states 32+ pending)")
     return 0
 
 

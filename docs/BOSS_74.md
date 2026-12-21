@@ -337,3 +337,16 @@ Dispatch em `objects_update` e `objects_init` por espécie (sem retype ainda).
 `tools/check_boss74.py` PASS **parcial**: init/filhos/estado 0/2/transição;
 estados `$04..$24` (incluindo `$22` completo), hit scan/HP, aux `$E77A` e
 `$EF*` continuam pendentes.
+
+
+### `$74` estados 34/36 portados (2026-12-20)
+
+`_b74_state34` (`$EA7F`): `$3F` dec; a 0 — `$42=0`, `inc $38`, `$39=$40`,
+filho `$1DD2` `inc $38`, filho `$1DD0` `$39++/$05=$1E/anim 2`; `$23<0`
+(queda) → `_b74_fall_carry` (aproximação do `$808CBF`: testa o chão no y
+seguinte; carry → estado `$24`, `$3F=$1E`, `$39=4`); sempre `_b74_gravity`
+(`$808D03`: `vy -= ay` clamp `-0x600`, `y -= vy`); `$39>0` dec e toggle de
+`$38` (o ajuste `$00C4` não é modelado). `_b74_state36` (`$EAF1`): `$3F`
+dec; a 0 → estado `$20`, `$2A=$EA7C`; `$39` dec, a 0 recarrega 4 e toggle
+`$38`. `tools/check_boss74.py` PASS; estado `$20/$04..$24`, hit scan e
+aux continuam pendentes.
