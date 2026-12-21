@@ -248,6 +248,7 @@ class ObjectPool:
         self.boss74_1dd6 = 0
         self.boss74_1dd8 = 0
         self.boss74_1ddb = 0
+        self.boss74_1dd7 = 0
         # The $69 launch controller ($83:B9F1) and the fight's shared bytes.
         self.pit_parked = [9] * 10  # $1DDE[0..9]: 9 new, 1 back from a flight, 0 launched
         self.pit_launched = 0  # $1DE9: eyes the controller has released
@@ -1407,6 +1408,7 @@ def objects_init(pool: ObjectPool, level, player=None) -> None:
     pool.boss74_1dd6 = 0
     pool.boss74_1dd8 = 0
     pool.boss74_1ddb = 0
+    pool.boss74_1dd7 = 0
     pool.pit_parked = [9] * 10
     pool.pit_launched = 0
     pool.pit_dead = 0
@@ -3192,8 +3194,125 @@ def _spawn_b76(pool: ObjectPool, parent) -> Object | None:
     return o
 
 
+B76_EB9F = (0x06, 0x08, 0x0A, 0x0C)   # shot anim ids by RNG index
+B76_EC19 = (0x02, 0x00, 0x01, 0x00)   # move_dir by ($40 & 2)
+
+
+def _b76_phys(o: Object, level) -> bool:
+    """Approximation of $808CBF for the $76 aux: gravity + floor carry.
+
+    $76's own pixel position is re-imposed by the $74 secondary every frame,
+    so the only observable result is the carry flag used by aux state 2
+    (substate 2 -> 4).  Horizontal motion and the $808BED probe are omitted.
+    """
+    o.vy_fx = _s16(o.vy_fx - o.spike_ay)
+    if o.vy_fx < -0x0600:
+        o.vy_fx = -0x0600
+    dy = -o.vy_fx
+    if dy > 0:
+        ny = o.y_fx + dy
+        surf = level_floor_at(level, fx_to_float(o.x_fx),
+                              fx_to_float(ny) + 2.0)
+        if surf is not None and surf <= fx_to_float(o.y_fx) + 12.0:
+            o.y_fx = float_to_fx(surf)
+            o.vy_fx = 0
+            return True
+        o.y_fx = ny
+    elif dy < 0:
+        o.y_fx += dy
+    return False
+
+
+def _b76_aux(pool: ObjectPool, o: Object, level, parent) -> None:
+    """$83:F173 aux (substate $06: 0 wait/countdown, 2 volley, 4 effect)."""
+    sub = o.substate
+    if sub == 0:
+        if pool.boss74_1dd8 == 0:
+            return                       # $F180: $808CBF (no velocity)
+        pool.boss74_1dd8 = (pool.boss74_1dd8 - 1) & 0xFF
+        if pool.boss74_1dd8 != 0:
+            return
+        pool.boss74_1dd6 = 0             # stz $1DD6
+        o.substate = 2                   # inc $06 twice
+        o.anim_id = 0x0E
+        # $F1A2: save parent pixel y in $3E and x +/- $10 in $3A.
+        py = (parent.y_fx >> 8) if parent is not None else (o.y_fx >> 8)
+        o.eye_scale = py & 0xFFFF        # $3E
+        sx = ((parent.x_fx >> 8) if parent is not None else (o.x_fx >> 8))
+        sx += 0x10 if (o.body_flags & 0x40) else -0x10
+        o.burst = sx & 0xFFFF            # $3A
+        o.x_fx += (0x30 if (o.body_flags & 0x40) else -0x30) * 256
+        o.vy_fx = 0x06ED                 # $22
+        o.vx_fx = 0x0049                 # $20
+        o.spit_left = 2                  # $40
+        o.hops = 0x16                    # $38
+        # Two flags-2 $75 out of $3A/$3E (indices 0x16 then 0x15).
+        for r in (2, 1):
+            md = 0x01 if (r & 2) else 0x02
+            if (parent.body_flags if parent is not None else 0) & 0x40:
+                md ^= 0x03
+            child = _spawn_b75(
+                pool, o, flags=2, index=o.hops, move_dir=md,
+                body_flags=(parent.body_flags if parent is not None
+                            else o.body_flags),
+                burst=r, anchor=(r & 2))
+            if child is not None:
+                child.x_fx = (o.burst & 0xFFFF) << 8
+            o.hops = (o.hops - 1) & 0xFF
+        o.spit_left = 4                  # lda #4; sta $40
+        # $1DDA from aux state 0 ($E79A): 1 if parent $0A bit 0x40 else 2.
+        o.move_dir = (1 if ((parent.body_flags if parent is not None else 0)
+                            & 0x40) else 2) & 0xFF
+        o.hops = 5
+        o.bounce_fx = 2                  # $39
+        pool.boss74_1dd7 = (pool.boss74_1dd7 + 1) & 0xFF
+        return
+    if sub == 2:
+        # $F241: $808CBF; carry -> substate 4 / anim 0x10 / $1DD7++.
+        if _b76_phys(o, level):
+            o.substate = 4
+            pool.boss74_1dd7 = (pool.boss74_1dd7 + 1) & 0xFF
+            o.anim_id = 0x10
+        if o.spit_left == 0:
+            return                       # $F2C2 anim tick
+        o.spit_left = (o.spit_left - 1) & 0xFF
+        if o.spit_left != 0:
+            return
+        # $F26A: spawn a stream of flags-2 $75 at ($3A, $3E); RNG picks
+        # $39 = $EB9F[Y] (Y 0..3, different from the previous $3C).
+        while True:
+            while True:
+                y = _boss74_rng(pool) & 0x03
+                if y != o.spit_cd:
+                    break
+            o.spit_cd = y
+            child = _spawn_b75(
+                pool, o, flags=2, index=o.hops, move_dir=o.move_dir,
+                body_flags=o.body_flags, burst=5, anchor=B76_EB9F[y])
+            if child is not None:
+                child.x_fx = (o.burst & 0xFFFF) << 8
+                # $F278 writes the saved $3E pixel y before the deferred
+                # $75 init adds $81:EB93[$3A] (burst = 5 here).
+                child.y_fx = (((o.eye_scale & 0xFFFF) +
+                               B75_YOFF[5]) << 8)
+            o.hops = (o.hops + 1) & 0xFF
+            if o.hops == 0x11:
+                o.spit_left = 0
+            elif o.hops == 0x12:
+                return
+            o.bounce_fx = (o.bounce_fx - 1) & 0xFF
+            if o.bounce_fx != 0:
+                continue                 # bne $F26A: next shot this frame
+            o.bounce_fx = 2
+            o.spit_left = 4
+            return
+    # substate 4 ($F2C7): when $1DD6 is set the ROM calls $8287E9 with
+    # A=$F221 (engine effect hook, not modelled in the port).
+    return
+
+
 def _b76_update(pool: ObjectPool, o: Object, level, player) -> None:
-    """$83:F2D8 update (mirror/transitions; aux $F173 pending)."""
+    """$83:F2D8 update + $F151 secondary + $F173 aux."""
     parent = o.parent_obj
     st = o.state
     if st in (0x10, 0x12):               # $F3A6 mirror parent state+anim
@@ -3222,6 +3341,7 @@ def _b76_update(pool: ObjectPool, o: Object, level, player) -> None:
     if pool.boss74_1dd6:
         o.substate = 0
         o.anim_id = 0
+    _b76_aux(pool, o, level, parent)
     o.timer += 1
 
 

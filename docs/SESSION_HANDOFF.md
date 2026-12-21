@@ -1717,3 +1717,11 @@ o `$74` (e filhos `$76/$77/$78/$39`) para o usar.
 transições 20→22/26→28/24→12, secundário `$1DD6`), `anim_table` ($28),
 `$77` hp=0; `tools/check_bullet76.py` PASS na regressão. Pendente: aux
 `$F173` ($1DD8/$75 volley) e cursor de animação do `$76`; depois o `$74`.
+
+## F1 — `$76` aux `$F173` portado (2026-12-20)
+
+`_b76_aux` (`$1DD8`→2 shots `$75` flags2, rajada RNG `$EB9F`, carry→sub4),
+`_b76_phys`, `B76_EB9F/EC19`, `pool.boss74_1dd7`; campo `spike_ay` substitui
+`o.ay` em `$76/$77` e `$77` passou a ler `parent.saved_state` ($42).
+`check_bullet76/77.py` PASS. Falta no `$76`: efeito `$8287E9` e cursor `$0F`;
+depois o `$74`.

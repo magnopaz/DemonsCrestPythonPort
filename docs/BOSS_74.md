@@ -300,3 +300,20 @@ transições `$F331` 20→22 anim8/`$EBBD`, `$F31B` 26→28 anim6/`$EBBD`,
 5 `$75` com tabelas `$EB9F/$EC19/$EC0D/$EC15`, `$808CBF`/`$808BED`,
 `$1DD7`) e selecção de `$28` pelo cursor `$0F` (sem scripts `$7F`).
 `tools/check_bullet76.py` PASS.
+
+**Aux `$F173` portado (2026-12-20)**: `B76_EB9F`, `B76_EC19`, `_b76_phys`
+(aproximação do `$808CBF`: gravidade `vy -= ay`, clamp `-0x600`, chão via
+`level_floor_at`, sem movimento x nem `$808BED`), `_b76_aux`:
+- sub 0: com `$1DD8 != 0` dec; a 0: `$1DD6=0`, sub 2, anim `$0E`, guarda y
+  pixel do pai em `$3E` e x±16 em `$3A` conforme `$0A&$40`, move o próprio x
+  ±48, `$22=$06ED`, `$20=$0049`, `$40=2`, `$38=$16`, cria 2 `$75` flags 2
+  (`$38` 0x16/0x15, `$3A` 2/1, `$39` 2/0, `$09` por `$EC19`, `$0A` do pai,
+  x=`$3A`), depois `$40=4`, `$38=5`, `$39=2`, `$09=$1DDA`, `inc $1DD7`;
+- sub 2: `_b76_phys`; carry → sub 4, anim `$10`, `inc $1DD7`; `$40` dec,
+  a 0 cria rajada de `$75` flags 2 em (`$3A`, `$3E`), `$3A=5`, anim por RNG
+  (`$EB9F[Y]`, Y 0..3 diferente do anterior `$3C`), `$38` 5..0x11, `$39`
+  2↔2/4;
+- sub 4: efeito `$8287E9` com A=`$F221` quando `$1DD6` (não modelado).
+`pool.boss74_1dd7` novo; `tools/check_bullet76.py` PASS (inclui aux/carry).
+Ainda não modelado no `$76`: selecção visual de `$28` pelo cursor `$0F` e o
+efeito `$8287E9`.
