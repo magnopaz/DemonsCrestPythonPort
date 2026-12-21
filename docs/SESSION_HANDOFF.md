@@ -1725,3 +1725,11 @@ transições 20→22/26→28/24→12, secundário `$1DD6`), `anim_table` ($28),
 `o.ay` em `$76/$77` e `$77` passou a ler `parent.saved_state` ($42).
 `check_bullet76/77.py` PASS. Falta no `$76`: efeito `$8287E9` e cursor `$0F`;
 depois o `$74`.
+
+## F1 — `$74` primeira fatia (2026-12-20)
+
+`dcpy/object.py`: `B74_*`, `_spawn_b74` (init/filhos/sync), `_b74_state0`,
+`_b74_state2` (subida + stream `$75` + `$3F/$39/$3C`), estado `$22` esqueleto
+de queda; dispatch em `objects_init/objects_update`; `tools/check_boss74.py`
+PASS parcial na regressão. Retype/check_stage ainda NÃO (faltam estados
+`$04..$24`, hit scan, aux). Próximo: `$EA7F/$EAF1` (34/36) e depois `$04..$20`.

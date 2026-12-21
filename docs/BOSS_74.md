@@ -317,3 +317,23 @@ transições `$F331` 20→22 anim8/`$EBBD`, `$F31B` 26→28 anim6/`$EBBD`,
 `pool.boss74_1dd7` novo; `tools/check_bullet76.py` PASS (inclui aux/carry).
 Ainda não modelado no `$76`: selecção visual de `$28` pelo cursor `$0F` e o
 efeito `$8287E9`.
+
+
+## Port incremental — `$74` init + estados 0/2 (2026-12-20)
+
+`dcpy/object.py`: `B74_*`, `_spawn_b74` (init `$E715`: HP32, `$26=$40`,
+`$24=$10`, `$42=1`, `$2A=$EA7C`, `$28=$EA8C`, `$3C=3`, estado 0, `$809E63`
+aproximado pela posição do jogador com `move_dir` 1/2 e `body_flags`
+0x20/0x60, spawn `$76`/`$77` ligados ao pai e cópia do word `$09`),
+`_b74_sync_children` (~`$E92A`: `$76` = pixel do pai −1, `$77` = −2),
+`_b74_state0` (contagem/espera 90 frames + proximidade ≤240×160; aproximação
+do `$00C0`/`$1DCE`/sonda `$EAAB`; a 0 dispara `$00|=40`, `$05=2`, `$39=2`,
+`$3C=0A`, `$3F=F0`), `_b74_state2` (`$3F` dec; a 0 → estado `$22`, `$3F=$14`,
+`$2A=$EA88`, `$22=$087C`, spawn `$75` flags 1; `$39` dec→2 e toggle `$38`;
+`$3C` dec, a 0 recarrega 5 e spawna `$75` flags 0 em (1968,352) com
+`$38=$3D`, `$3D` inc com wrap em bit 3; `y_fx -= $20`), e um esqueleto do
+estado `$22` (queda com `$22`/`$26`, ainda sem ramificações).
+Dispatch em `objects_update` e `objects_init` por espécie (sem retype ainda).
+`tools/check_boss74.py` PASS **parcial**: init/filhos/estado 0/2/transição;
+estados `$04..$24` (incluindo `$22` completo), hit scan/HP, aux `$E77A` e
+`$EF*` continuam pendentes.

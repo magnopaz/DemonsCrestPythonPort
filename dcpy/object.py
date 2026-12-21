@@ -203,6 +203,7 @@ class Object:
         self.walk_parity = 0      # $7D state-0 1/2-px walk bob parity
         # $79 bouncing skull-ball (docs/SKULL_79.md) and its $7A shards.
         self.spike_ay = 0          # $26 acceleration
+        self.ax = 0                # $24 x acceleration/velocity word
         self.spike_ax = 0          # $24 horizontal deceleration
         self.spike_anchor = 0      # $39 pixel-y anchor
         self.spike_saved_dir = 0   # $3D saved $09 for the hit-stun restore
@@ -249,6 +250,8 @@ class ObjectPool:
         self.boss74_1dd8 = 0
         self.boss74_1ddb = 0
         self.boss74_1dd7 = 0
+        self.boss74_child76 = None
+        self.boss74_child77 = None
         # The $69 launch controller ($83:B9F1) and the fight's shared bytes.
         self.pit_parked = [9] * 10  # $1DDE[0..9]: 9 new, 1 back from a flight, 0 launched
         self.pit_launched = 0  # $1DE9: eyes the controller has released
@@ -377,6 +380,7 @@ def _reset_object(o: Object) -> None:
     o.body_flags = 0
     o.walk_parity = 0
     o.spike_ay = 0
+    o.ax = 0
     o.spike_ax = 0
     o.spike_anchor = 0
     o.spike_saved_dir = 0
@@ -1409,6 +1413,8 @@ def objects_init(pool: ObjectPool, level, player=None) -> None:
     pool.boss74_1dd8 = 0
     pool.boss74_1ddb = 0
     pool.boss74_1dd7 = 0
+    pool.boss74_child76 = None
+    pool.boss74_child77 = None
     pool.pit_parked = [9] * 10
     pool.pit_launched = 0
     pool.pit_dead = 0
@@ -1489,6 +1495,9 @@ def objects_init(pool: ObjectPool, level, player=None) -> None:
             continue
         if src.species == SPIKE_SPECIES:
             _spawn_spike(pool, src, player)
+            continue
+        if src.species == B74_SPECIES:
+            _spawn_b74(pool, src, player)
             continue
         if src.type == LEVEL_OBJECT_URN:
             _spawn_urn(pool, src)
@@ -3343,6 +3352,161 @@ def _b76_update(pool: ObjectPool, o: Object, level, player) -> None:
         o.anim_id = 0
     _b76_aux(pool, o, level, parent)
     o.timer += 1
+
+
+# --------------------------------------------------------------------------
+# Species $74 - the boneyard boss (docs/BOSS_74.md; init $83:E715,
+# update $83:E94B).  First ported slice (2026-12-20): init, state $00
+# (entry/proximity trigger), state $02 (ascent + $75 spawns), persistent
+# children $76/$77, and the secondary's child position copy.  States
+# $04..$24 are not ported yet (state $22/$34 is stored and left inert).
+# --------------------------------------------------------------------------
+B74_SPECIES = 0x74
+B74_HP = 0x20
+B74_START_WAIT = 90                # approximation of the state-0 room timer
+B74_START_DX = 240.0
+B74_START_DY = 160.0
+B74_SPAWN_X = 0x07B0               # $0075 spawn at (1968, 352)
+B74_SPAWN_Y = 0x0160
+B74_VY_LEAP = 0x087C               # $22 on state 2 -> 34
+B74_STATE_PTR = (0xE980, 0xE9EC, 0xEB88, 0xEB88, 0xEC5B, 0xED5D,
+                 0xEDB2, 0xEE7B, 0xEB88, 0xEB88, 0xEC69, 0xED53,
+                 0xEDD1, 0xEE0C, 0xEE32, 0xEB4B, 0xEB29, 0xEA7F,
+                 0xEAF1)
+
+
+def _b74_sync_children(pool: ObjectPool, o: Object) -> None:
+    """$83:E92A: $76 = parent pixel -1, $77 = parent pixel -2."""
+    px = (o.x_fx >> 8) & 0xFFFFFF
+    py = (o.y_fx >> 8) & 0xFFFFFF
+    for attr, delta in (("boss74_child76", 1), ("boss74_child77", 2)):
+        child = getattr(pool, attr, None)
+        if child is None:
+            continue
+        if not child.active:
+            setattr(pool, attr, None)
+            continue
+        child.x_fx = ((px - delta) & 0xFFFFFF) << 8
+        child.y_fx = ((py - delta) & 0xFFFFFF) << 8
+
+
+def _spawn_b74(pool: ObjectPool, src, player=None) -> Object | None:
+    """$83:E715 init: HP 32, two persistent children, state 0."""
+    o = _alloc(pool)
+    if o is None:
+        return None
+    _reset_object(o)
+    o.active = True
+    o.type = OBJECT_ENEMY
+    o.species = B74_SPECIES
+    o.flags = getattr(src, "flags", 0x80)
+    o.x_fx = float_to_fx(getattr(src, "x", 1984.0))
+    o.y_fx = float_to_fx(getattr(src, "y", 384.0))
+    o.origin_x_fx = o.x_fx
+    o.origin_y_fx = o.y_fx
+    o.hp = B74_HP
+    o.max_hp = B74_HP
+    o.damage = 1
+    o.spike_ay = 0x0040              # $26 = 40
+    o.ax = 0x0010                    # $24 = 0010
+    o.saved_state = 1                # inc $42
+    o.anim_ptr = 0xEA7C              # $2A
+    o.anim_table = 0xEA8C            # $28
+    o.spit_cd = 3                    # $3C = 03
+    o.state = 0                      # $05
+    o.timer = 0
+    o.substate = 0
+    o.hops = 0
+    o.bounce_fx = 0
+    o.spit_left = 0
+    o.attack_flag = 0
+    o.tail = 0
+    o.anim_frame = 0
+    # $809E63 faces the player: bit 0/1 of $09; $0A mirrors it with 0x40.
+    bx = fx_to_float(o.x_fx)
+    facing_right = True
+    if player is not None:
+        facing_right = getattr(player, "x", bx) >= bx
+    o.move_dir = 1 if facing_right else 2
+    o.body_flags = 0x20 | (0x40 if facing_right else 0x00)
+    # spawn $76 then $77 and copy the $09 word (move_dir + $0A body).
+    c76 = _spawn_b76(pool, o)
+    c77 = _spawn_b77(pool, o)
+    for c in (c76, c77):
+        if c is not None:
+            c.move_dir = o.move_dir
+            c.body_flags = o.body_flags
+    pool.boss74_child76 = c76
+    pool.boss74_child77 = c77
+    _b74_sync_children(pool, o)
+    return o
+
+
+def _b74_state0(pool: ObjectPool, o: Object, level, player) -> None:
+    """$83:E980: entry timer + probe; approximation uses proximity."""
+    o.timer += 1
+    if player is not None and o.timer >= B74_START_WAIT:
+        dx = abs(getattr(player, "x", 0.0) - fx_to_float(o.x_fx))
+        dy = abs(getattr(player, "y", 0.0) - fx_to_float(o.y_fx))
+        if dx <= B74_START_DX and dy <= B74_START_DY:
+            # $49=$00C4; $00|=40; $05=2; $39=2; $3C=0A; $3F=F0;
+            o.attack_flag |= 0x40
+            o.state = 0x02
+            o.bounce_fx = 2          # $39
+            o.spit_cd = 0x0A         # $3C
+            o.anim_frame = 0xF0      # $3F
+            o.hops = 0               # $38
+            o.timer = 0
+    _b74_sync_children(pool, o)
+
+
+def _b74_state2(pool: ObjectPool, o: Object, level, player) -> None:
+    """$83:E9EC: countdown $3F then state 34 + flags-1 $75; $75 stream."""
+    o.anim_frame = (o.anim_frame - 1) & 0xFFFF
+    if o.anim_frame == 0:
+        o.anim_frame = 0x14
+        o.state = 0x22               # 34
+        o.anim_ptr = 0xEA88          # $2A
+        o.vy_fx = B74_VY_LEAP        # $22
+        _spawn_b75(pool, o, flags=1, index=0, move_dir=o.move_dir,
+                   body_flags=o.body_flags)
+        _b74_sync_children(pool, o)
+        return
+    if o.bounce_fx != 0:             # dec $39; 0 -> 2 and toggle $38
+        o.bounce_fx = (o.bounce_fx - 1) & 0xFF
+        if o.bounce_fx == 0:
+            o.bounce_fx = 2
+            o.hops ^= 0x01
+    if o.spit_cd != 0:               # dec $3C
+        o.spit_cd = (o.spit_cd - 1) & 0xFF
+    if o.spit_cd == 0:
+        o.spit_cd = 5
+        child = _spawn_b75(pool, o, flags=0, index=o.spit_left,
+                           move_dir=o.move_dir, body_flags=o.body_flags)
+        if child is not None:
+            child.x_fx = B74_SPAWN_X << 8
+            child.y_fx = B74_SPAWN_Y << 8
+        o.spit_left = (o.spit_left + 1) & 0xFF
+        if o.spit_left & 0x08:
+            o.spit_left = 0
+    o.y_fx -= 0x20                   # $33 -= $20 (0.125 px/frame)
+    _b74_sync_children(pool, o)
+
+
+def _b74_update(pool: ObjectPool, o: Object, level, player) -> None:
+    """$83:E94B update dispatch (ported slice: states 0 and 2)."""
+    # Secondary $83:E8DF runs after update in the ROM: child position copy
+    # and (when ported) the hit scan/HP flash.  Sync is done per state too.
+    if o.state == 0x00:
+        _b74_state0(pool, o, level, player)
+    elif o.state == 0x02:
+        _b74_state2(pool, o, level, player)
+    elif o.state == 0x22:            # state 34: stored only for now
+        o.anim_frame = (o.anim_frame - 1) & 0xFFFF
+        o.y_fx -= o.vy_fx
+        o.vy_fx = _s16(o.vy_fx - o.spike_ay)
+        _b74_sync_children(pool, o)
+    _b74_sync_children(pool, o)
 
 
 PIT_CORE_SPECIES = 0x69
@@ -5691,6 +5855,8 @@ def objects_update(pool: ObjectPool, level, player) -> None:
                 _b77_update(pool, o, level, player)
             elif o.species == B76_SPECIES:
                 _b76_update(pool, o, level, player)
+            elif o.species == B74_SPECIES:
+                _b74_update(pool, o, level, player)
             elif o.species == MIMIC_SPECIES:
                 _mimic_update(pool, o, level, player)
             else:
